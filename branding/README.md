@@ -26,5 +26,5 @@ this page points to them. Keep it up to date when such a file is added, moved or
 
 ## Icons
 
-- [launcher.ico](../launcher.ico): icon of the launcher window
+- [launcher.ico](launcher.ico): icon of the launcher window
 - [public/](../public/): favicon, apple-touch icon, PWA icons and mark

@@ -81,7 +81,7 @@ The mark comes from `Branding/icons/song-snitch/` (copied, never redrawn): `publ
 `public/icons/mark.svg` (squircle), `public/favicon.ico`, `public/apple-touch-icon.png` (180),
 `public/icons/pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png`, wired in `index.html` and
 `public/manifest.webmanifest`. The mark sits at 40 px beside the title (`Brand` in `src/ui.tsx`); never below
-24 px. `launcher.ico` is in the project root. The README banner, divider and footer are in `branding/readme/`.
+24 px. The launcher icon is `branding/launcher.ico`. The README banner, divider and footer are in `branding/readme/`.
 `github-pages/*.html` inline the guide's colours because that single file is published on its own.
 
 ### Writing
