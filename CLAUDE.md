@@ -39,10 +39,10 @@ do not duplicate its content here.
 6. Never log a Spotify token or a player's name/score beyond a length/existence check.
 
 **Attribution (every personal project):** the front-end and README must carry the
-`By vdWolde` credit — see root `Development/CLAUDE.md` § Attribution for the canonical
-values and where each variant belongs. `Scripts/CreateNewProject.ps1` already stamped
-`Thomas van der Wolde`/`vdWolde`/`https://vdwolde.com/` into this project's README; add the
-front-end notice yourself once there's a front-end to add it to.
+`By vdWolde` credit — see root `Development Base/CLAUDE.md` § Attribution for the canonical
+values and where each variant belongs. `scripts/CreateNewProject.ps1` already stamped
+`Thomas van der Wolde`/`vdWolde`/`https://vdwolde.com/` into this project's README; the
+front-end notice is the attribution footer in `src/main.tsx`.
 
 ## Coding principles
 
@@ -77,8 +77,6 @@ fewer rewrites for overcomplication, and clarifying questions come *before* impl
 rather than after mistakes.
 
 ## Documentation index
-
-Delete the rows this project doesn't have; don't create an empty file to fill a row.
 
 | Read this | When you are… |
 | --- | --- |
@@ -138,13 +136,13 @@ Delete the rows this project doesn't have; don't create an empty file to fill a 
 - **`/code`, `/code-review`, `/security-review`, `/simplify`, and `/design` review modes
   run only when the user asks for one, that same turn** — never automatically after a
   change, never as a self-imposed finishing touch (see root
-  `Development/CLAUDE.md` § Briefing an agent). The engine is user-level
+  `Development Base/CLAUDE.md` § Briefing an agent). The engine is user-level
   (`~/.claude/`); this project supplies only [.claude/REVIEW.md](.claude/REVIEW.md) —
   its quality gate and excluded items.
 
 ## Pull requests
 
-Solo personal project, no branch model beyond `main` — see root `Development/CLAUDE.md`
+Solo personal project, no branch model beyond `main` — see root `Development Base/CLAUDE.md`
 § Git. No PR review process; changes land directly.
 
 ## Security must-knows

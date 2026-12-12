@@ -11,7 +11,7 @@ player colours on graphite, lit from the bottom edge.
 
 | Part | Value |
 | --- | --- |
-| Style | vdWolde Brand Guide v1.0: graphite surfaces, one signal colour, a soft backlight rising from the bottom edge, 1 px hairlines and no drop shadows. Dark Mode default, Light Mode follows the system (no toggle) |
+| Style | vdWolde Brand Guide v1.1: graphite surfaces, one signal colour, a soft backlight rising from the bottom edge, 1 px hairlines and no drop shadows. Dark Mode default, Light Mode follows the system (no toggle) |
 | Type pairing | Sora (names, numbers, display) + DM Sans (everything else) + system monospace for code |
 | Colour strategy | Graphite neutrals + one signal colour: Amber `#F5A524` at glow High (1.7). The eight player colours are the guide's vivid set, the only other saturated colours |
 | Layout archetype | Two single-column screens: `.host` (centred, read across a room) and `.player` (a phone column) |
@@ -19,10 +19,10 @@ player colours on graphite, lit from the bottom edge.
 
 Status: applied (2026-11-07).
 
-Source of truth: the Development Base's `Branding/brand.json` (Brand Guide v1.0). This file records what the
+Source of truth: the Development Base's `branding/brand.json` (Brand Guide v1.1). This file records what the
 app does with it and never restates a value the guide owns. Amber carries glow High because the host screen
 is large display type and the player colours are vivid; the guide's own screen
-(`Branding/screens/song-snitch-*.png`) is the reference.
+(`branding/screens/song-snitch-*.png`) is the reference.
 
 ## Brand
 
@@ -77,7 +77,7 @@ system font, which is acceptable because it only appears in list rows and one h2
 
 ### Assets
 
-The mark comes from `Branding/icons/song-snitch/` (copied, never redrawn): `public/favicon.svg` and
+The mark comes from `branding/icons/song-snitch/` (copied, never redrawn): `public/favicon.svg` and
 `public/icons/mark.svg` (squircle), `public/favicon.ico`, `public/apple-touch-icon.png` (180),
 `public/icons/pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png`, wired in `index.html` and
 `public/manifest.webmanifest`. The mark sits at 40 px beside the title (`Brand` in `src/ui.tsx`); never below

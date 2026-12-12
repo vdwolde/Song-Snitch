@@ -1,5 +1,5 @@
-/* vdWolde, web recipe. Brand Guide v1.0.
- * Load order: fonts/sora/sora.css, fonts/dm-sans/dm-sans.css, tokens/tokens.css (all from Branding/), then this file.
+/* vdWolde, web recipe. Brand Guide v1.1.
+ * Load order: fonts/sora/sora.css, fonts/dm-sans/dm-sans.css, tokens/tokens.css (all from branding/), then this file.
  * Set <html data-signal="pink"> for the app's signal colour (pink, orange, amber, yellow, green, sky, violet) and, when the
  * app lets the person choose, <html data-mode="dark|light"> (without it the system colour scheme decides; Dark Mode is the default).
  * Glow: add .vdw-glow-low | .vdw-glow-middle | .vdw-glow-high to the element that carries .vdw-backlight (default Middle).
@@ -74,6 +74,8 @@ body { margin: 0; min-height: 100vh; }
 h1, .vdw-h1 { font: var(--type-heading-1); letter-spacing: -0.015em; }
 h2, .vdw-h2 { font: var(--type-heading-2); letter-spacing: -0.01em; }
 h3, .vdw-h3 { font: var(--type-heading-3); }
+h1, h2, h3, .vdw-h1, .vdw-h2, .vdw-h3, .vdw-display, .vdw-display-s { text-wrap: balance; } /* headlines break evenly */
+p { text-wrap: pretty; } /* no lone last word */
 .vdw-figures { font: var(--type-figures); letter-spacing: -0.01em; }
 .vdw-label { font: var(--type-label); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
 code, kbd, pre, .vdw-code { font: var(--type-code); }

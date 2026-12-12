@@ -1,6 +1,6 @@
 /* shadcn/ui's own Tailwind layer + component-token bindings — see root Development/CLAUDE.md
    § Web UI baseline. Colours/fonts are not defined here: this app has its own
-   vdWolde Brand Guide v1.0 palette (src/brand/) with Sora/DM Sans, bridged in the "shadcn
+   vdWolde Brand Guide v1.1 palette (src/brand/) with Sora/DM Sans, bridged in the "shadcn
    bridge" section of styles.css instead of taking the generic `mist` preset + Inter. Regenerate the imports/bindings
    below with `npx shadcn@latest apply --preset b7ClRmdZS --only theme`, then re-apply this
    file's edits (dropping the oklch :root/.dark blocks and the Inter import it writes). */

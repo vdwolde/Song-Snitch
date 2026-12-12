@@ -15,22 +15,23 @@ the client build.
 
 | Concern | Choice | Version |
 | --- | --- | --- |
-| HTTP server | `fastify` | `5.12.0` |
-| Static file serving (built client) | `@fastify/static` | `10.1.3` |
-| Response compression | `@fastify/compress` | `9.2.0` |
-| WebSocket transport | `@fastify/websocket` | `11.3.0` — runs inside Fastify's own lifecycle, so the origin guard covers the upgrade for free |
+| HTTP server | `fastify` | `5.12.7` |
+| Static file serving (built client) | `@fastify/static` | `10.1.8` |
+| Response compression | `@fastify/compress` | `9.3.0` |
+| WebSocket transport | `@fastify/websocket` | `11.3.6` — runs inside Fastify's own lifecycle, so the origin guard covers the upgrade for free |
 | Room-join QR code | `qrcode` | `1.5.4` — the one real friction point in a LAN party game is typing an IP into eight phones |
-| UI | `react` / `react-dom` | `19.2.8` |
-| Dev server / build | `vite` + `@vitejs/plugin-react` | `6.0.11` / `4.3.4` |
-| Run TypeScript directly | `tsx` | `4.23.12` |
-| Concurrent dev processes | `concurrently` | `10.0.5` |
+| UI | `react` / `react-dom` | `19.3.1` |
+| Dev server / build | `vite` + `@vitejs/plugin-react` | `8.3.5` / `6.1.2` |
+| Run TypeScript directly | `tsx` | `4.23.15` |
+| Concurrent dev processes | `concurrently` | `10.0.6` |
 | Cross-platform env vars in scripts | `cross-env` | `10.1.0` |
 | Spotify Web Playback SDK types | `@types/spotify-web-playback-sdk` (dev) | `0.1.19` — the SDK is a global injected by a `<script>` tag; without this, `window.Spotify` is `any` at the riskiest boundary |
-| UI primitives (2026-09-22) | `tw-animate-css`, `shadcn` (imported by `src/shadcn.css`) | `1.4.0` / `4.23.0` — no `components/ui/*` is in use, so `@base-ui/react`, `class-variance-authority` and `cn` were removed 2026-11-20; `npx shadcn add` brings them back with the first component. Personal-dev-base-wide shadcn/ui adoption, root `Development/CLAUDE.md` § Web UI baseline; base=`base` (Base UI), never Radix. Bridged onto the vdWolde Brand Guide v1.0 tokens and Sora/DM Sans, not the generic preset — see `branding/DESIGN.md` |
+| UI primitives (2026-09-22) | `tw-animate-css`, `shadcn` (imported by `src/shadcn.css`) | `1.4.0` / `4.23.0` — no `components/ui/*` is in use, so `@base-ui/react`, `class-variance-authority` and `cn` were removed 2026-11-20; `npx shadcn add` brings them back with the first component. Personal-dev-base-wide shadcn/ui adoption, root `Development Base/CLAUDE.md` § Web UI baseline; base=`base` (Base UI), never Radix. Bridged onto the vdWolde Brand Guide v1.1 tokens and Sora/DM Sans, not the generic preset — see `branding/DESIGN.md` |
 | Styling (2026-09-22) | `tailwindcss`, `@tailwindcss/vite` | `4.3.3` / `4.3.3` — required by shadcn's generated components; isolated to `src/shadcn.css`, `src/styles.css` stays the one hand-written source of truth for this app's own colours |
-| Brand tokens and fonts (2026-11-07) | `src/brand/` — `tokens.css` and the recipe `vdwolde.css` (Brand Guide v1.0), Sora and DM Sans woff2 (SIL OFL) | Copied from the Development Base's `Branding/`, not an npm dependency; self-hosted, no CDN. The Base is the source: refresh by copying, do not edit `tokens.css` |
+| Brand tokens and fonts (2026-11-07) | `src/brand/` — `tokens.css` and the recipe `vdwolde.css` (Brand Guide v1.1), Sora and DM Sans woff2 (SIL OFL) | Copied from the Development Base's `branding/`, not an npm dependency; self-hosted, no CDN. The Base is the source: refresh by copying, do not edit `tokens.css` |
 | Icons in the UI | `lucide-react` | Check, cross, trophy, music note and alert icons next to status words (status is never colour alone); already a dependency |
 
+`package.json` owns the exact pins; the versions above were checked against it on 2026-12-12.
 Pin exact versions — no ranges. Commit the lockfile. Justify any new dependency in one
 sentence in this table, in the same change that adds it.
 
@@ -156,9 +157,9 @@ Node may not be on PATH in a fresh shell:
 2. `npm test` — must stay green, including the differential leak-check in
    `server/game.test.ts` (see ADR-003).
 3. `npm run build` succeeds.
-4. `/code --commit` (config: [REVIEW.md](REVIEW.md)) — run only when the user asks for
-   a review in that turn, never automatically after a change (see root
-   `Development/CLAUDE.md` § Briefing an agent).
+
+A review (`/code --changes`, config: [REVIEW.md](REVIEW.md)) is not a gate: run it only when the user
+asks for one in that turn (see root `Development Base/CLAUDE.md` § Briefing an agent).
 
 ## Coding principles in practice
 

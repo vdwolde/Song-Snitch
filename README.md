@@ -227,7 +227,7 @@ to a LAN address on every browser, and some — iOS notably — block it outrigh
 
 ## Design Language & Brand
 
-Song Snitch follows the vdWolde Brand Guide v1.0: graphite surfaces, one signal colour (Amber `#F5A524`) at
+Song Snitch follows the vdWolde Brand Guide v1.1: graphite surfaces, one signal colour (Amber `#F5A524`) at
 glow High, Sora and DM Sans self-hosted, Dark Mode by default and Light Mode following the system. Tokens and
 fonts are copied into `src/brand/` and used through `src/styles.css`; never hardcode a hex value in a
 component. The eight player colours are the guide's vivid set and always come with an initial or number. Full
@@ -259,9 +259,8 @@ A fully annotated file map and code patterns live in
 ## Contributing & Code Quality
 
 - **Quality gate:** `npm run typecheck && npm test`.
-- **Code review:** run `/code --commit` (configured by
-  [.claude/REVIEW.md](.claude/REVIEW.md)) when you actually want a review that turn —
-  not automatically after every change.
+- **Code review:** runs only when you ask for one by name; the command is then
+  **`/code --changes`** (configured by [.claude/REVIEW.md](.claude/REVIEW.md)).
 - **AI agent guides** live under [.claude/](.claude/), routed from [CLAUDE.md](CLAUDE.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

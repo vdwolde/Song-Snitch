@@ -1,4 +1,4 @@
-/* Song Snitch: vdWolde Brand Guide v1.0, signal Amber, glow High (large display type, vivid
+/* Song Snitch: vdWolde Brand Guide v1.1, signal Amber, glow High (large display type, vivid
    player colours, a game shown on shared screens). Tokens, fonts and the backlight come from
    src/brand/ (loaded before this file in main.tsx); this file holds only the app's own layout
    and the shadcn bridge. Dark Mode is the default, Light Mode follows the system. */

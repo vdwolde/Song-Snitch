@@ -42,10 +42,8 @@ Each entry: the thing, and one clause on why it's intentional.
 - **Only desktop multi-tab tested, not real phones** — tracked as an open gap in
   PRODUCT.md, not silently assumed to work.
 - **Two token systems in `src/styles.css`** — this app's own tokens plus a "shadcn bridge"
-  section mapping shadcn's names onto them — deliberate, see DESIGN.md. Don't suggest
+  section mapping shadcn's names onto them — deliberate, see `branding/DESIGN.md`. Don't suggest
   unifying them or taking shadcn's own palette/Inter font.
-- **Vendored `components/ui/*`** (shadcn/Base UI generated code) — don't flag its file
-  length, `cva` usage, or deviation from this project's own component conventions.
 
 > [!WARNING]
 > **Excluded items may suppress convention and style findings only — never a Critical
