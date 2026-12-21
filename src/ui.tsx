@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Trophy } from 'lucide-react';
+import type { PlayerView } from '../shared/types';
 
 /** The mark beside the app name (Brand Guide v1.0: never below 24 px). */
 export function Brand() {
@@ -20,6 +21,22 @@ export function Swatch({ name }: { name: string }) {
     <span className="swatch" aria-hidden="true">
       {[...name][0]?.toUpperCase()}
     </span>
+  );
+}
+
+/** The final standings, best score first; the winner gets a trophy. Each row's colour comes from its `data-colour`, as for `Swatch`. */
+export function Leaderboard({ players }: { players: PlayerView[] }) {
+  return (
+    <ol className="leaderboard">
+      {[...players]
+        .sort((a, b) => b.score - a.score)
+        .map((p, i) => (
+          <li key={p.id} data-colour={p.colour} className={i === 0 ? 'winner' : undefined}>
+            {i === 0 && <Trophy className="trophy icon" aria-label="Winner" />}
+            <Swatch name={p.name} /> {p.name} <span className="num">{p.score}</span>
+          </li>
+        ))}
+    </ol>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Music, Trophy, X } from 'lucide-react';
+import { Check, Music, X } from 'lucide-react';
 import {
   PLAYER_COLOURS,
   type ClientMsg,
@@ -10,7 +10,7 @@ import {
   type TrackInfo,
 } from '../shared/types';
 import { useRoom } from './net';
-import { Brand, ErrorBanner, SkeletonRows, Swatch } from './ui';
+import { Brand, ErrorBanner, Leaderboard, SkeletonRows, Swatch } from './ui';
 import { applyPhase } from './transition';
 import { completeImport, hasAuthReturn, rememberSubmitted, startImport } from './spotify-top-tracks';
 
@@ -157,7 +157,6 @@ export function PlayerApp() {
       })
       .catch((e: Error) => setAutoError(e.message))
       .finally(() => setAutoImporting(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identity]);
 
   // Sends the imported candidates the moment we have both them AND a live, identified
@@ -168,7 +167,6 @@ export function PlayerApp() {
     if (!autoCandidates || !state || autoSubmitted) return;
     setAutoSubmitted(true);
     send({ t: 'player:autoSubmit', candidates: autoCandidates });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCandidates, state, autoSubmitted]);
 
   // Records what actually landed (not what was merely offered) so a future game
@@ -259,6 +257,8 @@ export function PlayerApp() {
   // pool) — fall back to the same manual search every other mode uses, rather than
   // leaving the room permanently unable to start.
   const needsManualFallback = state.mode === 'top-tracks' && autoSubmitted && !autoImporting && !songsComplete;
+
+  const submitter = state.players.find((p) => p.id === reveal?.submitterId);
 
   return (
     <main className="player" data-colour={state.you.colour}>
@@ -419,9 +419,9 @@ export function PlayerApp() {
           >
             <p className="reveal-answer">
               Added by{' '}
-              <span className="reveal-who" data-colour={state.players.find((p) => p.id === reveal.submitterId)?.colour}>
-                <Swatch name={state.players.find((p) => p.id === reveal.submitterId)?.name ?? '?'} />{' '}
-                <strong>{state.players.find((p) => p.id === reveal.submitterId)?.name}</strong>
+              <span className="reveal-who" data-colour={submitter?.colour}>
+                <Swatch name={submitter?.name ?? '?'} />{' '}
+                <strong>{submitter?.name}</strong>
               </span>
             </p>
             {reveal.submitterId === state.you.id ? (
@@ -449,16 +449,7 @@ export function PlayerApp() {
       {state.phase === 'finished' && (
         <section className="player-finished card-enter">
           <h1>Final Scores</h1>
-          <ol className="leaderboard">
-            {[...state.players]
-              .sort((a, b) => b.score - a.score)
-              .map((p, i) => (
-                <li key={p.id} data-colour={p.colour} className={i === 0 ? 'winner' : undefined}>
-                  {i === 0 && <Trophy className="trophy icon" aria-label="Winner" />}
-                  <Swatch name={p.name} /> {p.name} <span className="num">{p.score}</span>
-                </li>
-              ))}
-          </ol>
+          <Leaderboard players={state.players} />
         </section>
       )}
     </main>

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Trophy } from 'lucide-react';
 import QRCode from 'qrcode';
 import { DEFAULT_SONGS_PER_PLAYER, type ClientMsg, type HostState, type Reveal, type RoomMode, type ServerMsg } from '../shared/types';
 import { useRoom } from './net';
 import { initPlayer } from './spotify-player';
-import { Brand, ErrorBanner, Swatch } from './ui';
+import { Brand, ErrorBanner, Leaderboard, Swatch } from './ui';
 import { applyPhase } from './transition';
 
 interface HostStatus {
@@ -79,7 +78,6 @@ export function HostApp() {
     });
     // initPlayer starts the SDK once per authed session — it must not restart on
     // every `send` re-creation, only when auth state actually changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.authed]);
 
   useEffect(() => {
@@ -116,6 +114,8 @@ export function HostApp() {
       </main>
     );
   }
+
+  const submitter = state.players.find((p) => p.id === reveal?.submitterId);
 
   return (
     <main className="host">
@@ -223,10 +223,10 @@ export function HostApp() {
         <section className="host-reveal">
           <h2>{reveal.track.name}</h2>
           <p>{reveal.track.artists}</p>
-          <div className="reveal-card" data-colour={state.players.find((p) => p.id === reveal.submitterId)?.colour}>
+          <div className="reveal-card" data-colour={submitter?.colour}>
             <p className="reveal-answer">
-              Added by <Swatch name={state.players.find((p) => p.id === reveal.submitterId)?.name ?? '?'} />{' '}
-              <strong>{state.players.find((p) => p.id === reveal.submitterId)?.name}</strong>
+              Added by <Swatch name={submitter?.name ?? '?'} />{' '}
+              <strong>{submitter?.name}</strong>
             </p>
           </div>
           <ul className="roster">
@@ -249,16 +249,7 @@ export function HostApp() {
       {state.phase === 'finished' && (
         <section className="host-finished card-enter">
           <h1>Final Scores</h1>
-          <ol className="leaderboard">
-            {[...state.players]
-              .sort((a, b) => b.score - a.score)
-              .map((p, i) => (
-                <li key={p.id} data-colour={p.colour} className={i === 0 ? 'winner' : undefined}>
-                  {i === 0 && <Trophy className="trophy icon" aria-label="Winner" />}
-                  <Swatch name={p.name} /> {p.name} <span className="num">{p.score}</span>
-                </li>
-              ))}
-          </ol>
+          <Leaderboard players={state.players} />
         </section>
       )}
     </main>

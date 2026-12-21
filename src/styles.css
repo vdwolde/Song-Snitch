@@ -256,28 +256,28 @@ label {
   border-radius: var(--radius-pill);
   animation: rise-in var(--duration-base) var(--ease-enter) backwards;
 }
-.roster li:nth-child(1) {
+:is(.roster, .leaderboard) li:nth-child(1) {
   animation-delay: 0ms;
 }
-.roster li:nth-child(2) {
+:is(.roster, .leaderboard) li:nth-child(2) {
   animation-delay: 40ms;
 }
-.roster li:nth-child(3) {
+:is(.roster, .leaderboard) li:nth-child(3) {
   animation-delay: 80ms;
 }
-.roster li:nth-child(4) {
+:is(.roster, .leaderboard) li:nth-child(4) {
   animation-delay: 120ms;
 }
-.roster li:nth-child(5) {
+:is(.roster, .leaderboard) li:nth-child(5) {
   animation-delay: 160ms;
 }
-.roster li:nth-child(6) {
+:is(.roster, .leaderboard) li:nth-child(6) {
   animation-delay: 200ms;
 }
-.roster li:nth-child(7) {
+:is(.roster, .leaderboard) li:nth-child(7) {
   animation-delay: 240ms;
 }
-.roster li:nth-child(8) {
+:is(.roster, .leaderboard) li:nth-child(8) {
   animation-delay: 280ms;
 }
 
@@ -297,30 +297,6 @@ label {
   font-size: 1.1rem;
   font-weight: 600;
   animation: rise-in var(--duration-base) var(--ease-enter) backwards;
-}
-.leaderboard li:nth-child(1) {
-  animation-delay: 0ms;
-}
-.leaderboard li:nth-child(2) {
-  animation-delay: 40ms;
-}
-.leaderboard li:nth-child(3) {
-  animation-delay: 80ms;
-}
-.leaderboard li:nth-child(4) {
-  animation-delay: 120ms;
-}
-.leaderboard li:nth-child(5) {
-  animation-delay: 160ms;
-}
-.leaderboard li:nth-child(6) {
-  animation-delay: 200ms;
-}
-.leaderboard li:nth-child(7) {
-  animation-delay: 240ms;
-}
-.leaderboard li:nth-child(8) {
-  animation-delay: 280ms;
 }
 .leaderboard li .num {
   margin-left: auto;

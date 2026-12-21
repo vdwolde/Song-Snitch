@@ -78,18 +78,14 @@ try {
   await app.listen({ port: PORT, host: HOST });
   const url = `http://127.0.0.1:${PORT}`;
   const mode = existsSync(distDir) ? '' : ' (API only — run the Vite dev server for the UI)';
-  // eslint-disable-next-line no-console
   console.log(`\n  Song Snitch\n  Host screen : ${url}/host${mode}`);
   if (HOST === '0.0.0.0') {
-    // eslint-disable-next-line no-console
     console.log(`  Players join: ${primaryLanUrl(PORT)}\n`);
   } else {
-    // eslint-disable-next-line no-console
     console.log('');
   }
   if (process.env.OPEN_BROWSER === '1') openBrowser(`${url}/host`);
 } catch (err) {
-  // eslint-disable-next-line no-console
   console.error(err);
   process.exit(1);
 }
