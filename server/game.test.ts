@@ -23,274 +23,51 @@ function track(id: string) {
   return { id, uri: `spotify:track:${id}`, name: `Track ${id}`, artists: 'Artist', albumArt: null, durationMs: 5000 };
 }
 
-test('colour and name uniqueness are enforced', () => {
-  const code = freshRoom();
-  join(code, 'Alice', 'pink');
-  const dupColour = game.joinRoom(code, 'Bob', 'pink');
-  assert.equal(dupColour.ok, false);
-  assert.equal(!dupColour.ok && dupColour.code, 'colour-taken');
+const PEOPLE = [['Alice', 'pink'], ['Bob', 'amber'], ['Carol', 'lime']] as const;
 
-  const dupName = game.joinRoom(code, 'alice', 'amber'); // case-insensitive
-  assert.equal(dupName.ok, false);
-  assert.equal(!dupName.ok && dupName.code, 'name-taken');
-});
+// A started game: every player submitted one track (its id is the player's id) and round 0 is playing.
+function startedGame(playerCount: 2 | 3) {
+  const code = freshRoom(1);
+  const players = PEOPLE.slice(0, playerCount).map(([name, colour]) => join(code, name, colour));
+  for (const p of players) game.submitTrack(p.playerId, track(p.playerId));
+  assert.equal(game.startGame().ok, true);
+  const submitterId = game.getRoom()!.rounds[0].submitterId;
+  const voters = players.map((p) => p.playerId).filter((id) => id !== submitterId);
+  return { code, players, submitterId, voters };
+}
 
-test('room fills at MAX_PLAYERS and the next join is rejected', () => {
+const fullRoom = () => {
   const code = freshRoom();
   const colours = ['pink', 'orange', 'amber', 'yellow', 'green', 'sky', 'violet', 'lime'] as const;
   assert.equal(colours.length, MAX_PLAYERS);
   for (let i = 0; i < MAX_PLAYERS; i++) join(code, `P${i}`, colours[i]);
-  const overflow = game.joinRoom(code, 'Overflow', 'pink');
-  assert.equal(overflow.ok, false);
-  assert.equal(!overflow.ok && overflow.code, 'room-full');
-});
+  return code;
+};
+const lobbyWithAlice = () => {
+  const code = freshRoom();
+  join(code, 'Alice', 'pink');
+  return code;
+};
 
-test('joining mid-game is rejected', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('a1'));
-  const bob = game.getRoom()!.players.get([...game.getRoom()!.players.keys()][1])!;
-  game.submitTrack(bob.id, track('b1'));
-  assert.equal(game.startGame().ok, true);
-
-  const late = game.joinRoom(code, 'Carol', 'lime');
-  assert.equal(late.ok, false);
-  assert.equal(!late.ok && late.code, 'game-in-progress');
-});
-
-test('startGame refuses with fewer than 2 players or incomplete submissions', () => {
-  const code = freshRoom(2);
-  const a = join(code, 'Alice', 'pink');
-  assert.equal(game.startGame().ok, false); // only 1 player
-
-  join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('a1'));
-  assert.equal(game.startGame().ok, false); // Alice has 1/2, Bob has 0/2
-});
-
-test('shuffle touches every submission exactly once', () => {
-  const code = freshRoom(2);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(a.playerId, track('a2'));
-  game.submitTrack(b.playerId, track('b1'));
-  game.submitTrack(b.playerId, track('b2'));
-  assert.equal(game.startGame().ok, true);
-  assert.equal(game.getRoom()!.rounds.length, 4);
-  const ids = game.getRoom()!.rounds.map((r) => r.track.id).sort();
-  assert.deepEqual(ids, ['a1', 'a2', 'b1', 'b2']);
-});
-
-test('endRound is idempotent under three racing triggers', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(b.playerId, track('b1'));
-  assert.equal(game.startGame().ok, true);
-
-  game.skipRound();
-  game.skipRound(); // second call: no-op, phase already 'reveal'
-  game.trackEnded(); // third trigger, also a no-op
-
-  const reveal = game.getRoom()!.lastReveal!;
-  assert.equal(reveal.endReason, 'skipped');
-  assert.equal(game.getRoom()!.phase, 'reveal');
-});
-
-test('scoring: correct guess is +1, self-vote and post-reveal votes are rejected', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  const c = join(code, 'Carol', 'lime');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(b.playerId, track('b1'));
-  game.submitTrack(c.playerId, track('c1'));
-  assert.equal(game.startGame().ok, true);
-
-  const submitterId = game.getRoom()!.rounds[0].submitterId;
-  const selfVote = game.castVote(submitterId, submitterId === a.playerId ? b.playerId : a.playerId);
-  assert.equal(selfVote.ok, false);
-
-  const voters = [a.playerId, b.playerId, c.playerId].filter((id) => id !== submitterId);
-  const correctGuess = game.castVote(voters[0], submitterId);
-  assert.equal(correctGuess.ok, true);
-  const wrongGuess = game.castVote(voters[1], voters[0]);
-  assert.equal(wrongGuess.ok, true);
-
-  assert.equal(game.getRoom()!.phase, 'reveal'); // all-voted (2 of 2 non-submitters)
-  const reveal = game.getRoom()!.lastReveal!;
-  assert.equal(reveal.endReason, 'all-voted');
-  const correctScore = reveal.scores.find((s) => s.playerId === voters[0])!;
-  assert.equal(correctScore.gained, 1);
-  const wrongScore = reveal.scores.find((s) => s.playerId === voters[1])!;
-  assert.equal(wrongScore.gained, 0);
-
-  const lateVote = game.castVote(voters[0], submitterId);
-  assert.equal(lateVote.ok, false); // round already over
-});
-
-test('a disconnect can complete a round', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  const c = join(code, 'Carol', 'lime');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(b.playerId, track('b1'));
-  game.submitTrack(c.playerId, track('c1'));
-  assert.equal(game.startGame().ok, true);
-
-  const submitterId = game.getRoom()!.rounds[0].submitterId;
-  const [voterA, voterB] = [a.playerId, b.playerId, c.playerId].filter((id) => id !== submitterId);
-  game.castVote(voterA, submitterId);
-  assert.equal(game.getRoom()!.phase, 'playing'); // voterB hasn't voted yet
-
-  game.setPlayerConnected(voterB, false); // voterB drops off mid-round
-  assert.equal(game.getRoom()!.phase, 'reveal'); // re-run all-voted check completes it
-});
-
-test('hostState is unaffected by who the current round\'s submitter is', () => {
-  // A plain substring search for the submitter's id is NOT a valid test here: every
-  // player's id is legitimately public via the roster (players[], needed for voting
-  // buttons), so it always appears regardless of any real leak. The property that
-  // actually matters is that the shared host screen's output doesn't *depend* on who
-  // submitted the playing track — proven by mutating it and diffing the rebuilt state.
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  const c = join(code, 'Carol', 'lime');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(b.playerId, track('b1'));
-  game.submitTrack(c.playerId, track('c1'));
-  assert.equal(game.startGame().ok, true);
-
-  const room = game.getRoom()!;
-  const round = room.rounds[room.roundIndex];
-  const originalSubmitter = round.submitterId;
-  const before = game.hostState();
-
-  const swapTo = [a.playerId, b.playerId, c.playerId].find((id) => id !== originalSubmitter)!;
-  round.submitterId = swapTo;
-  const after = game.hostState();
-  round.submitterId = originalSubmitter; // restore before the rest of the test runs
-
-  assert.deepEqual(after, before);
-});
-
-test('the submitter appears in the reveal, and only there', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(b.playerId, track('b1'));
-  assert.equal(game.startGame().ok, true);
-
-  const submitterId = game.getRoom()!.rounds[0].submitterId;
-  assert.equal('submitterId' in game.hostState(), false);
-  const nonSubmitterId = submitterId === a.playerId ? b.playerId : a.playerId;
-  assert.equal('submitterId' in game.playerState(nonSubmitterId)!, false);
-
-  game.skipRound();
-  assert.equal(game.getRoom()!.lastReveal!.submitterId, submitterId);
-});
-
-test('createRoom mode defaults to manual and rejects an unknown value', () => {
-  game.createRoom(2);
-  assert.equal(game.getRoom()!.mode, 'manual');
-  game.createRoom(2, 'top-tracks');
-  assert.equal(game.getRoom()!.mode, 'top-tracks');
-  game.createRoom(2, 'nonsense' as unknown as RoomMode);
-  assert.equal(game.getRoom()!.mode, 'manual');
-});
-
-test('duplicate and over-cap submitTrack return submit-rejected, not bad-room', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('shared'));
-
-  const dup = game.submitTrack(b.playerId, track('shared'));
-  assert.equal(dup.ok, false);
-  assert.equal(!dup.ok && dup.code, 'submit-rejected');
-
-  const overCap = game.submitTrack(a.playerId, track('a2'));
-  assert.equal(overCap.ok, false);
-  assert.equal(!overCap.ok && overCap.code, 'submit-rejected');
-});
-
-test('unsubmit is rejected in top-tracks mode, leaving the submission untouched', () => {
-  const code = freshRoom(1, 'top-tracks');
-  const a = join(code, 'Alice', 'pink');
-  // Seed a submission directly, matching how other tests seed state without going
-  // through submitTrack's own validation.
-  game.getRoom()!.players.get(a.playerId)!.submissions.push(track('a1'));
-
-  const r = game.unsubmitTrack(a.playerId, 'a1');
-  assert.equal(r.ok, false);
-  assert.equal(!r.ok && r.code, 'submit-rejected');
-  assert.equal(game.getRoom()!.players.get(a.playerId)!.submissions.length, 1);
-});
-
-test('autoSubmit is refused outside top-tracks mode', async () => {
-  const code = freshRoom(1); // manual mode
-  const a = join(code, 'Alice', 'pink');
-  const r = await game.autoSubmit(a.playerId, [track('x')]);
-  assert.equal(r.ok, false);
-});
-
-test('autoSubmit fills from candidates, skips room-wide duplicates, and reports a short pool', async () => {
-  const code = freshRoom(2, 'top-tracks');
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  game.getRoom()!.players.get(b.playerId)!.submissions.push(track('shared'));
-
-  // No Spotify session in tests, so playableIds throws 'not-authed' and autoSubmit
-  // fails open — every candidate counts as playable. The room-wide duplicate scan
-  // still filters out 'shared'.
-  const short = await game.autoSubmit(a.playerId, [track('shared'), track('only-one')]);
-  assert.equal(short.ok, false);
-  assert.equal(!short.ok && short.code, 'submit-rejected');
-  assert.equal(game.getRoom()!.players.get(a.playerId)!.submissions.length, 1);
-
-  const filled = await game.autoSubmit(a.playerId, [track('second')]);
-  assert.equal(filled.ok, true);
-  assert.equal(game.getRoom()!.players.get(a.playerId)!.submissions.length, 2);
-});
-
-// --- Characterization tests: pin behaviour that had no test before a refactor. ---
-
-function twoPlayerGame() {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  game.submitTrack(a.playerId, track('a1'));
-  game.submitTrack(b.playerId, track('b1'));
-  assert.equal(game.startGame().ok, true);
-  return { code, a, b };
+const JOIN_REFUSALS: [string, () => string, (code: string) => ReturnType<typeof game.joinRoom>, string][] = [
+  ['an unknown room code', freshRoom, () => game.joinRoom('ZZZZ', 'X', 'pink'), 'bad-room'],
+  ['a blank name', freshRoom, (code) => game.joinRoom(code, '   ', 'pink'), 'bad-room'],
+  ['an unknown colour', freshRoom, (code) => game.joinRoom(code, 'X', 'red' as PlayerColour), 'bad-room'],
+  ['a taken colour', lobbyWithAlice, (code) => game.joinRoom(code, 'Bob', 'pink'), 'colour-taken'],
+  ['a taken name, case-insensitive', lobbyWithAlice, (code) => game.joinRoom(code, 'alice', 'amber'), 'name-taken'],
+  ['a full room', fullRoom, (code) => game.joinRoom(code, 'Overflow', 'pink'), 'room-full'],
+  ['a game in progress', () => startedGame(2).code, (code) => game.joinRoom(code, 'Carol', 'lime'), 'game-in-progress'],
+];
+for (const [label, setup, attempt, expectedCode] of JOIN_REFUSALS) {
+  test(`joinRoom refuses ${label}`, () => {
+    const r = attempt(setup());
+    assert.equal(r.ok, false);
+    assert.equal(!r.ok && r.code, expectedCode);
+  });
 }
 
-test('createRoom clamps songsPerPlayer to 1..5 and falls back to the default on NaN', () => {
-  game.createRoom(0);
-  assert.equal(game.getRoom()!.songsPerPlayer, 1);
-  game.createRoom(-4);
-  assert.equal(game.getRoom()!.songsPerPlayer, 1);
-  game.createRoom(9);
-  assert.equal(game.getRoom()!.songsPerPlayer, 5);
-  game.createRoom(Number.NaN);
-  assert.equal(game.getRoom()!.songsPerPlayer, 3);
-  game.createRoom(2.6);
-  assert.equal(game.getRoom()!.songsPerPlayer, 3);
-});
-
-test('joinRoom: code is case-insensitive, name is trimmed and capped, bad input is refused', () => {
+test('joinRoom: code is case-insensitive, name is trimmed and capped', () => {
   const code = freshRoom();
-  assert.equal(game.joinRoom('ZZZZ', 'X', 'pink').ok, false);
-  const blank = game.joinRoom(code, '   ', 'pink');
-  assert.equal(!blank.ok && blank.code, 'bad-room');
-  const badColour = game.joinRoom(code, 'X', 'red' as PlayerColour);
-  assert.equal(!badColour.ok && badColour.code, 'bad-room');
   const p = join(code.toLowerCase(), '  ' + 'n'.repeat(30) + '  ', 'pink');
   assert.equal(game.getRoom()!.players.get(p.playerId)!.name, 'n'.repeat(24));
   assert.ok(game.isValidPlayerToken(p.token));
@@ -309,42 +86,185 @@ test('rejoinPlayer reconnects by token and refuses an unknown one', () => {
   assert.equal(!bad.ok && bad.code, 'bad-room');
 });
 
-test('unsubmitTrack removes a song in manual mode, and only in the lobby', () => {
+const CREATE_ROOM_OPTIONS: [string, [number, RoomMode?], 'mode' | 'songsPerPlayer', string | number][] = [
+  ['mode defaults to manual', [2], 'mode', 'manual'],
+  ['mode top-tracks is kept', [2, 'top-tracks'], 'mode', 'top-tracks'],
+  ['an unknown mode becomes manual', [2, 'nonsense' as unknown as RoomMode], 'mode', 'manual'],
+  ['songsPerPlayer 0 clamps to 1', [0], 'songsPerPlayer', 1],
+  ['songsPerPlayer -4 clamps to 1', [-4], 'songsPerPlayer', 1],
+  ['songsPerPlayer 9 clamps to 5', [9], 'songsPerPlayer', 5],
+  ['songsPerPlayer NaN falls back to the default 3', [Number.NaN], 'songsPerPlayer', 3],
+  ['songsPerPlayer 2.6 rounds to 3', [2.6], 'songsPerPlayer', 3],
+];
+for (const [label, args, field, expected] of CREATE_ROOM_OPTIONS) {
+  test(`createRoom: ${label}`, () => {
+    game.createRoom(...args);
+    assert.equal(game.getRoom()![field], expected);
+  });
+}
+
+test('startGame refuses with fewer than 2 players or incomplete submissions, then shuffles every submission exactly once', () => {
+  const code = freshRoom(2);
+  const a = join(code, 'Alice', 'pink');
+  assert.equal(game.startGame().ok, false); // only 1 player
+
+  const b = join(code, 'Bob', 'amber');
+  game.submitTrack(a.playerId, track('a1'));
+  assert.equal(game.startGame().ok, false); // Alice has 1/2, Bob has 0/2
+
+  game.submitTrack(a.playerId, track('a2'));
+  game.submitTrack(b.playerId, track('b1'));
+  game.submitTrack(b.playerId, track('b2'));
+  assert.equal(game.startGame().ok, true);
+  assert.equal(game.getRoom()!.rounds.length, 4);
+  const ids = game.getRoom()!.rounds.map((r) => r.track.id).sort();
+  assert.deepEqual(ids, ['a1', 'a2', 'b1', 'b2']);
+});
+
+test('duplicate and over-cap submitTrack return submit-rejected, not bad-room', () => {
+  const code = freshRoom(1);
+  const a = join(code, 'Alice', 'pink');
+  const b = join(code, 'Bob', 'amber');
+  game.submitTrack(a.playerId, track('shared'));
+
+  const dup = game.submitTrack(b.playerId, track('shared'));
+  assert.equal(dup.ok, false);
+  assert.equal(!dup.ok && dup.code, 'submit-rejected');
+
+  const overCap = game.submitTrack(a.playerId, track('a2'));
+  assert.equal(overCap.ok, false);
+  assert.equal(!overCap.ok && overCap.code, 'submit-rejected');
+});
+
+test('unsubmitTrack removes a song in manual mode and only in the lobby, and is rejected in top-tracks mode', () => {
   const code = freshRoom(2);
   const a = join(code, 'Alice', 'pink');
   game.submitTrack(a.playerId, track('a1'));
   game.submitTrack(a.playerId, track('a2'));
   assert.equal(game.unsubmitTrack(a.playerId, 'a1').ok, true);
   assert.deepEqual(game.playerState(a.playerId)!.yourSubmissions.map((t) => t.id), ['a2']);
-  twoPlayerGame();
-  assert.equal(game.unsubmitTrack(game.getRoom()!.rounds[0].submitterId, 'a1').ok, false);
+  const { submitterId } = startedGame(2);
+  assert.equal(game.unsubmitTrack(submitterId, submitterId).ok, false);
+
+  const topTracks = join(freshRoom(1, 'top-tracks'), 'Alice', 'pink');
+  // Seed a submission directly, matching how other tests seed state without going
+  // through submitTrack's own validation.
+  game.getRoom()!.players.get(topTracks.playerId)!.submissions.push(track('a1'));
+
+  const r = game.unsubmitTrack(topTracks.playerId, 'a1');
+  assert.equal(r.ok, false);
+  assert.equal(!r.ok && r.code, 'submit-rejected');
+  assert.equal(game.getRoom()!.players.get(topTracks.playerId)!.submissions.length, 1);
 });
 
-test('castVote refuses an unknown voter or guess, a self-guess and a second vote', () => {
-  const code = freshRoom(1);
+test('autoSubmit is refused outside top-tracks mode; in it, it fills from candidates, skips room-wide duplicates, and reports a short pool', async () => {
+  const manual = join(freshRoom(1), 'Alice', 'pink'); // manual mode
+  assert.equal((await game.autoSubmit(manual.playerId, [track('x')])).ok, false);
+
+  const code = freshRoom(2, 'top-tracks');
   const a = join(code, 'Alice', 'pink');
   const b = join(code, 'Bob', 'amber');
-  const c = join(code, 'Carol', 'lime');
-  for (const p of [a, b, c]) game.submitTrack(p.playerId, track(p.playerId));
-  assert.equal(game.startGame().ok, true);
-  const submitterId = game.getRoom()!.rounds[0].submitterId;
-  const [v1, v2] = [a, b, c].map((p) => p.playerId).filter((id) => id !== submitterId);
+  game.getRoom()!.players.get(b.playerId)!.submissions.push(track('shared'));
+
+  // No Spotify session in tests, so playableIds throws 'not-authed' and autoSubmit
+  // fails open — every candidate counts as playable. The room-wide duplicate scan
+  // still filters out 'shared'.
+  const short = await game.autoSubmit(a.playerId, [track('shared'), track('only-one')]);
+  assert.equal(short.ok, false);
+  assert.equal(!short.ok && short.code, 'submit-rejected');
+  assert.equal(game.getRoom()!.players.get(a.playerId)!.submissions.length, 1);
+
+  const filled = await game.autoSubmit(a.playerId, [track('second')]);
+  assert.equal(filled.ok, true);
+  assert.equal(game.getRoom()!.players.get(a.playerId)!.submissions.length, 2);
+});
+
+test('voting: invalid votes are refused, a correct guess is +1, and the reveal scores every player', () => {
+  const { players, submitterId, voters: [v1, v2] } = startedGame(3);
+  assert.equal(game.castVote(submitterId, v1).ok, false); // the submitter cannot vote
   assert.equal(game.castVote('ghost', submitterId).ok, false);
   assert.equal(game.castVote(v1, 'ghost').ok, false);
   assert.equal(game.castVote(v1, v1).ok, false);
-  assert.equal(game.castVote(v1, v2).ok, true);
+  assert.equal(game.castVote(v1, v2).ok, true); // a wrong guess
   assert.equal(game.castVote(v1, submitterId).ok, false); // already voted
   assert.equal(game.playerState(v1)!.round!.yourGuessId, v2);
   assert.equal(game.hostState().round!.votedCount, 1);
   assert.equal(game.hostState().round!.expectedVoters, 2);
+
+  assert.equal(game.castVote(v2, submitterId).ok, true); // the correct guess
+  assert.equal(game.getRoom()!.phase, 'reveal'); // all-voted (2 of 2 non-submitters)
+  const reveal = game.getRoom()!.lastReveal!;
+  assert.equal(reveal.endReason, 'all-voted');
+  assert.deepEqual(reveal.correctPlayerIds, [v2]);
+  assert.equal(reveal.scores.length, players.length);
+  assert.deepEqual(reveal.scores.find((s) => s.playerId === v2), { playerId: v2, score: 1, gained: 1 });
+  assert.deepEqual(reveal.scores.find((s) => s.playerId === v1), { playerId: v1, score: 0, gained: 0 });
+  assert.deepEqual(Object.keys(reveal.track).sort(), ['albumArt', 'artists', 'name']);
+
+  assert.equal(game.castVote(v2, submitterId).ok, false); // round already over
 });
 
-test('nextRound only advances out of a reveal, and finishes after the last round', () => {
-  twoPlayerGame();
+test('scoring does not depend on vote order: the first voter guesses right, the second wrong', () => {
+  const { submitterId, voters: [v1, v2] } = startedGame(3);
+  game.castVote(v1, submitterId);
+  game.castVote(v2, v1);
+  assert.deepEqual(game.getRoom()!.lastReveal!.scores.filter((s) => s.playerId !== submitterId).map((s) => [s.playerId, s.gained]).sort(), [[v1, 1], [v2, 0]].sort());
+});
+
+test('a disconnect can complete a round', () => {
+  const { submitterId, voters: [voterA, voterB] } = startedGame(3);
+  game.castVote(voterA, submitterId);
+  assert.equal(game.getRoom()!.phase, 'playing'); // voterB hasn't voted yet
+
+  game.setPlayerConnected(voterB, false); // voterB drops off mid-round
+  assert.equal(game.getRoom()!.phase, 'reveal'); // re-run all-voted check completes it
+});
+
+test('the submitter is hidden from the host and players until the reveal, and appears only there', () => {
+  // A plain substring search for the submitter's id is NOT a valid test here: every
+  // player's id is legitimately public via the roster (players[], needed for voting
+  // buttons), so it always appears regardless of any real leak. The property that
+  // actually matters is that the shared host screen's output doesn't *depend* on who
+  // submitted the playing track — proven by mutating it and diffing the rebuilt state.
+  const { players, submitterId } = startedGame(2);
+  const room = game.getRoom()!;
+  const round = room.rounds[room.roundIndex];
+  const before = game.hostState();
+  round.submitterId = players.find((p) => p.playerId !== submitterId)!.playerId;
+  const after = game.hostState();
+  round.submitterId = submitterId; // restore before the rest of the test runs
+  assert.deepEqual(after, before);
+
+  assert.equal('submitterId' in game.hostState(), false);
+  for (const { playerId } of players) {
+    const s = game.playerState(playerId)!;
+    assert.equal('submitterId' in s, false);
+    assert.deepEqual(Object.keys(s.round!.track).sort(), ['albumArt', 'artists', 'name']);
+    assert.equal(s.round!.isYours, playerId === submitterId);
+    assert.equal(s.players.length, 2);
+    assert.deepEqual(Object.keys(s.players[0]).sort(), ['colour', 'connected', 'id', 'name', 'score', 'submittedCount']);
+  }
+  assert.equal(game.playerState('ghost'), null);
+  assert.equal(game.hostState().round!.track.uri.startsWith('spotify:track:'), true);
+
+  game.skipRound();
+  assert.equal(game.getRoom()!.lastReveal!.submitterId, submitterId);
+});
+
+test('round flow: trackEnded waits for playback, endRound runs once, nextRound only leaves a reveal', () => {
+  startedGame(2);
+  game.trackEnded(); // no device, so startedAt stays 0
+  assert.equal(game.getRoom()!.phase, 'playing');
   game.nextRound(); // still playing: ignored
   assert.equal(game.getRoom()!.roundIndex, 0);
+
   game.skipRound();
+  game.skipRound(); // second call: no-op, phase already 'reveal'
+  game.trackEnded(); // third trigger, also a no-op
+  assert.equal(game.getRoom()!.lastReveal!.endReason, 'skipped');
+  assert.equal(game.getRoom()!.phase, 'reveal');
   assert.equal(game.getRoom()!.lastReveal!.isLastRound, false);
+
   game.nextRound();
   assert.equal(game.getRoom()!.phase, 'playing');
   assert.equal(game.getRoom()!.roundIndex, 1);
@@ -354,44 +274,4 @@ test('nextRound only advances out of a reveal, and finishes after the last round
   game.nextRound();
   assert.equal(game.getRoom()!.phase, 'finished');
   assert.equal(game.hostState().round, null);
-});
-
-test('trackEnded is ignored before the round has started playing', () => {
-  twoPlayerGame();
-  game.trackEnded(); // no device, so startedAt stays 0
-  assert.equal(game.getRoom()!.phase, 'playing');
-});
-
-test('reveal scores every player, marks correct guesses, and keeps endReason', () => {
-  const code = freshRoom(1);
-  const a = join(code, 'Alice', 'pink');
-  const b = join(code, 'Bob', 'amber');
-  const c = join(code, 'Carol', 'lime');
-  for (const p of [a, b, c]) game.submitTrack(p.playerId, track(p.playerId));
-  assert.equal(game.startGame().ok, true);
-  const submitterId = game.getRoom()!.rounds[0].submitterId;
-  const [v1, v2] = [a, b, c].map((p) => p.playerId).filter((id) => id !== submitterId);
-  game.castVote(v1, submitterId);
-  game.castVote(v2, v1);
-  const reveal = game.getRoom()!.lastReveal!;
-  assert.equal(reveal.endReason, 'all-voted');
-  assert.deepEqual(reveal.correctPlayerIds, [v1]);
-  assert.equal(reveal.scores.length, 3);
-  assert.deepEqual(reveal.scores.find((s) => s.playerId === v1), { playerId: v1, score: 1, gained: 1 });
-  assert.deepEqual(reveal.scores.find((s) => s.playerId === v2), { playerId: v2, score: 0, gained: 0 });
-  assert.deepEqual(Object.keys(reveal.track).sort(), ['albumArt', 'artists', 'name']);
-});
-
-test('playerState shows the round without uri/id and flags the submitter\'s own song', () => {
-  const { a, b } = twoPlayerGame();
-  const submitterId = game.getRoom()!.rounds[0].submitterId;
-  for (const id of [a.playerId, b.playerId]) {
-    const s = game.playerState(id)!;
-    assert.deepEqual(Object.keys(s.round!.track).sort(), ['albumArt', 'artists', 'name']);
-    assert.equal(s.round!.isYours, id === submitterId);
-    assert.equal(s.players.length, 2);
-    assert.deepEqual(Object.keys(s.players[0]).sort(), ['colour', 'connected', 'id', 'name', 'score', 'submittedCount']);
-  }
-  assert.equal(game.playerState('ghost'), null);
-  assert.equal(game.hostState().round!.track.uri.startsWith('spotify:track:'), true);
 });

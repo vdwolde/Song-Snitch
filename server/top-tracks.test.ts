@@ -10,7 +10,8 @@ function track(id: string): TrackInfo {
   return { id, uri: `spotify:track:${id}`, name: `Track ${id}`, artists: 'Artist', albumArt: null, durationMs: 200000 };
 }
 
-test('buildPool sums weight across ranges — a track in all three outranks a rank-0 single-range track', () => {
+test('buildPool sums weight across ranges and drops excluded ids from every range', () => {
+  // A track in all three ranges outranks a rank-0 single-range track.
   const pool = buildPool(
     [
       { range: 'short_term', tracks: [track('signature')] },
@@ -22,10 +23,8 @@ test('buildPool sums weight across ranges — a track in all three outranks a ra
   const signature = pool.find((c) => c.track.id === 'signature')!;
   const longOnly = pool.find((c) => c.track.id === 'long-only')!;
   assert.ok(signature.weight > longOnly.weight, `${signature.weight} should exceed ${longOnly.weight}`);
-});
 
-test('buildPool drops excluded ids from every range', () => {
-  const pool = buildPool(
+  const withoutA = buildPool(
     [
       { range: 'short_term', tracks: [track('a'), track('b')] },
       { range: 'long_term', tracks: [track('a')] },
@@ -33,12 +32,12 @@ test('buildPool drops excluded ids from every range', () => {
     new Set(['a']),
   );
   assert.deepEqual(
-    pool.map((c) => c.track.id),
+    withoutA.map((c) => c.track.id),
     ['b'],
   );
 });
 
-test('orderByWeightedRandom with a constant rng sorts strictly by weight', () => {
+test('orderByWeightedRandom sorts strictly by weight with a constant rng, and returns a permutation, not a subset', () => {
   const pool = buildPool([{ range: 'long_term', tracks: [track('rank0'), track('rank1'), track('rank2')] }], new Set());
   const ordered = orderByWeightedRandom(pool, () => 0.5);
   // 0.5^(1/w) is strictly increasing in w for 0<0.5<1, so descending key order === descending weight order.
@@ -46,13 +45,10 @@ test('orderByWeightedRandom with a constant rng sorts strictly by weight', () =>
     ordered.map((t) => t.id),
     ['rank0', 'rank1', 'rank2'],
   );
-});
 
-test('orderByWeightedRandom returns a permutation, not a subset', () => {
-  const pool = buildPool([{ range: 'short_term', tracks: [track('a'), track('b'), track('c')] }], new Set());
-  const ordered = orderByWeightedRandom(pool, () => 1);
+  const tied = buildPool([{ range: 'short_term', tracks: [track('a'), track('b'), track('c')] }], new Set());
   assert.deepEqual(
-    ordered.map((t) => t.id).sort(),
+    orderByWeightedRandom(tied, () => 1).map((t) => t.id).sort(),
     ['a', 'b', 'c'],
   );
 });

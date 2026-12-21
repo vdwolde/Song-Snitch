@@ -5,71 +5,66 @@ import { test } from 'node:test';
 import Fastify from 'fastify';
 import { hostCookieHeader, isLoopback, isPrivateHost, parseCookie, registerGuard } from './net';
 
-test('isPrivateHost accepts loopback and RFC 1918 hosts, with or without a port', () => {
-  for (const h of ['localhost', 'localhost:5178', '127.0.0.1:5178', '[::1]:5178', '::1', '10.1.2.3', '172.16.0.1', '172.31.255.255:80', '192.168.1.5:5178']) {
-    assert.equal(isPrivateHost(h), true, h);
-  }
-});
+const PRIVATE_HOSTS = ['localhost', 'localhost:5178', '127.0.0.1:5178', '[::1]:5178', '::1', '10.1.2.3', '172.16.0.1', '172.31.255.255:80', '192.168.1.5:5178'];
+const PUBLIC_HOSTS = [undefined, '', 'example.com', '8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', 'evil.127.0.0.1.nip.io'];
+for (const h of PRIVATE_HOSTS) {
+  test(`isPrivateHost accepts ${h}`, () => {
+    assert.equal(isPrivateHost(h), true);
+  });
+}
+for (const h of PUBLIC_HOSTS) {
+  test(`isPrivateHost rejects ${JSON.stringify(h)}`, () => {
+    assert.equal(isPrivateHost(h), false);
+  });
+}
 
-test('isPrivateHost rejects public, malformed and missing hosts', () => {
-  for (const h of [undefined, '', 'example.com', '8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', 'evil.127.0.0.1.nip.io']) {
-    assert.equal(isPrivateHost(h), false, String(h));
-  }
-});
+const LOOPBACK_ADDRESSES: [string, boolean][] = [
+  ['127.0.0.1', true],
+  ['::1', true],
+  ['::ffff:127.0.0.1', true],
+  ['127.0.0.2', false],
+  ['192.168.1.5', false],
+];
+for (const [address, expected] of LOOPBACK_ADDRESSES) {
+  test(`isLoopback(${address}) is ${expected}`, () => {
+    assert.equal(isLoopback(address), expected);
+  });
+}
 
-test('isLoopback knows the three loopback spellings only', () => {
-  assert.equal(isLoopback('127.0.0.1'), true);
-  assert.equal(isLoopback('::1'), true);
-  assert.equal(isLoopback('::ffff:127.0.0.1'), true);
-  assert.equal(isLoopback('127.0.0.2'), false);
-  assert.equal(isLoopback('192.168.1.5'), false);
-});
-
-test('parseCookie finds a named cookie and decodes it', () => {
+test('the host cookie is found and decoded by parseCookie, and set HttpOnly, SameSite=Lax, site-wide by hostCookieHeader', () => {
   assert.equal(parseCookie('a=1; songsnitch_host=x%20y; b=2', 'songsnitch_host'), 'x y');
   assert.equal(parseCookie('a=1; b=2', 'songsnitch_host'), undefined);
   assert.equal(parseCookie(undefined, 'songsnitch_host'), undefined);
   assert.equal(parseCookie('novalue; a=1', 'a'), '1');
-});
-
-test('hostCookieHeader is HttpOnly, SameSite=Lax, site-wide', () => {
   assert.equal(hostCookieHeader('tok'), 'songsnitch_host=tok; HttpOnly; SameSite=Lax; Path=/');
 });
 
-async function guarded() {
-  const app = Fastify();
-  registerGuard(app);
-  app.get('/*', async () => ({ ok: true }));
-  await app.ready();
-  return app;
-}
+const app = Fastify();
+registerGuard(app);
+app.get('/*', async () => ({ ok: true }));
+await app.ready();
 
 const LAN = { host: '192.168.1.5:5178' };
 const PHONE = '192.168.1.20';
+const LOOPBACK = '127.0.0.1';
 
-test('guard: a public Host or Origin header is refused', async () => {
-  const app = await guarded();
-  assert.equal((await app.inject({ url: '/', headers: { host: 'example.com' } })).statusCode, 403);
-  assert.equal((await app.inject({ url: '/', headers: { ...LAN, origin: 'https://example.com' } })).statusCode, 403);
-  assert.equal((await app.inject({ url: '/', headers: { ...LAN, origin: 'not a url' } })).statusCode, 403);
-  assert.equal((await app.inject({ url: '/', headers: { ...LAN, origin: 'http://192.168.1.5:5178' } })).statusCode, 200);
-});
-
-test('guard: host screen and token endpoint are loopback-only', async () => {
-  const app = await guarded();
-  for (const url of ['/host', '/host/x', '/api/host/token']) {
-    assert.equal((await app.inject({ url, headers: LAN, remoteAddress: PHONE })).statusCode, 403, url);
-    assert.equal((await app.inject({ url, headers: LAN, remoteAddress: '127.0.0.1' })).statusCode, 200, url);
-  }
-  // A phone may reach the player screen and the rest of the API.
-  assert.equal((await app.inject({ url: '/', headers: LAN, remoteAddress: PHONE })).statusCode, 200);
-  assert.equal((await app.inject({ url: '/api/search', headers: LAN, remoteAddress: PHONE })).statusCode, 200);
-});
-
-test('guard: a query string does not get a phone past the loopback-only check', async () => {
-  const app = await guarded();
-  for (const url of ['/host?error=x', '/api/host/token?x=1']) {
-    assert.equal((await app.inject({ url, headers: LAN, remoteAddress: PHONE })).statusCode, 403, url);
-    assert.equal((await app.inject({ url, headers: LAN, remoteAddress: '127.0.0.1' })).statusCode, 200, url);
-  }
-});
+const GUARD_CASES: [string, string, Record<string, string>, string | undefined, number][] = [
+  ['a public Host header is refused', '/', { host: 'example.com' }, undefined, 403],
+  ['a public Origin header is refused', '/', { ...LAN, origin: 'https://example.com' }, undefined, 403],
+  ['an Origin that is not a URL is refused', '/', { ...LAN, origin: 'not a url' }, undefined, 403],
+  ['a private Origin is allowed', '/', { ...LAN, origin: 'http://192.168.1.5:5178' }, undefined, 200],
+  ['a phone may reach the player screen', '/', LAN, PHONE, 200],
+  ['a phone may reach the rest of the API', '/api/search', LAN, PHONE, 200],
+];
+// The host screen and token endpoint are loopback-only, also with a query string.
+for (const url of ['/host', '/host/x', '/api/host/token', '/host?error=x', '/api/host/token?x=1']) {
+  GUARD_CASES.push(
+    [`${url} is refused for a phone`, url, LAN, PHONE, 403],
+    [`${url} is allowed on loopback`, url, LAN, LOOPBACK, 200],
+  );
+}
+for (const [label, url, headers, remoteAddress, status] of GUARD_CASES) {
+  test(`guard: ${label}`, async () => {
+    assert.equal((await app.inject({ url, headers, remoteAddress })).statusCode, status);
+  });
+}
