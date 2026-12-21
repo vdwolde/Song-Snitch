@@ -2,11 +2,9 @@
 // exposes. `initialised` is a module-level guard because React StrictMode
 // double-invokes effects in dev — without it, two devices would fight for playback.
 let initialised = false;
-let sdkReady: Promise<void> | null = null;
 
 function loadSdk(): Promise<void> {
-  if (sdkReady) return sdkReady;
-  sdkReady = new Promise((resolve) => {
+  return new Promise((resolve) => {
     if (window.Spotify) {
       resolve();
       return;
@@ -16,7 +14,6 @@ function loadSdk(): Promise<void> {
     script.src = 'https://sdk.scdn.co/spotify-player.js';
     document.body.appendChild(script);
   });
-  return sdkReady;
 }
 
 interface PlayerHandlers {

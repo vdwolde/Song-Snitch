@@ -259,6 +259,7 @@ export function PlayerApp() {
   const needsManualFallback = state.mode === 'top-tracks' && autoSubmitted && !autoImporting && !songsComplete;
 
   const submitter = state.players.find((p) => p.id === reveal?.submitterId);
+  const result = reveal?.submitterId === state.you.id ? 'own' : reveal?.correctPlayerIds.includes(state.you.id) ? 'yes' : 'no';
 
   return (
     <main className="player" data-colour={state.you.colour}>
@@ -407,16 +408,7 @@ export function PlayerApp() {
         <section className="player-reveal">
           <h2>{reveal.track.name}</h2>
           <p>{reveal.track.artists}</p>
-          <div
-            className="reveal-card"
-            data-result={
-              reveal.submitterId === state.you.id
-                ? 'own'
-                : reveal.correctPlayerIds.includes(state.you.id)
-                  ? 'yes'
-                  : 'no'
-            }
-          >
+          <div className="reveal-card" data-result={result}>
             <p className="reveal-answer">
               Added by{' '}
               <span className="reveal-who" data-colour={submitter?.colour}>
@@ -424,23 +416,21 @@ export function PlayerApp() {
                 <strong>{submitter?.name}</strong>
               </span>
             </p>
-            {reveal.submitterId === state.you.id ? (
-              <p className="you-scored own">
-                <Music className="icon" aria-hidden="true" /> It was your song
-              </p>
-            ) : (
-              <p className={reveal.correctPlayerIds.includes(state.you.id) ? 'you-scored yes' : 'you-scored no'}>
-                {reveal.correctPlayerIds.includes(state.you.id) ? (
-                  <>
-                    <Check className="icon" aria-hidden="true" /> You got it, +1
-                  </>
-                ) : (
-                  <>
-                    <X className="icon" aria-hidden="true" /> Not this time
-                  </>
-                )}
-              </p>
-            )}
+            <p className={`you-scored ${result}`}>
+              {result === 'own' ? (
+                <>
+                  <Music className="icon" aria-hidden="true" /> It was your song
+                </>
+              ) : result === 'yes' ? (
+                <>
+                  <Check className="icon" aria-hidden="true" /> You got it, +1
+                </>
+              ) : (
+                <>
+                  <X className="icon" aria-hidden="true" /> Not this time
+                </>
+              )}
+            </p>
           </div>
           <p className="your-score">Your score: <span className="num">{state.you.score}</span></p>
         </section>

@@ -59,6 +59,10 @@ function sendError(socket: WsLike, code: ErrorCode, message: string): void {
   send(socket, { t: 'error', code, message });
 }
 
+function sendIfFailed(socket: WsLike, r: { ok: true } | { ok: false; code: ErrorCode; message: string }): void {
+  if (!r.ok) sendError(socket, r.code, r.message);
+}
+
 // A playerId may have at most one live socket — a rejoin from a new tab/connection
 // replaces the old one instead of running two sockets for the same player.
 function claimPlayer(conn: Conn, playerId: string): void {
@@ -102,11 +106,9 @@ function handle(conn: Conn, msg: ClientMsg): void {
     case 'host:deviceReady':
       game.setDeviceReady(msg.deviceId);
       return;
-    case 'host:start': {
-      const r = game.startGame();
-      if (!r.ok) sendError(conn.socket, r.code, r.message);
+    case 'host:start':
+      sendIfFailed(conn.socket, game.startGame());
       return;
-    }
     case 'host:skip':
       game.skipRound();
       return;
@@ -140,32 +142,24 @@ function handle(conn: Conn, msg: ClientMsg): void {
       sendPendingReveal(conn);
       return;
     }
-    case 'player:submit': {
+    case 'player:submit':
       if (!conn.playerId) return;
-      const r = game.submitTrack(conn.playerId, msg.track);
-      if (!r.ok) sendError(conn.socket, r.code, r.message);
+      sendIfFailed(conn.socket, game.submitTrack(conn.playerId, msg.track));
       return;
-    }
-    case 'player:unsubmit': {
+    case 'player:unsubmit':
       if (!conn.playerId) return;
-      const r = game.unsubmitTrack(conn.playerId, msg.trackId);
-      if (!r.ok) sendError(conn.socket, r.code, r.message);
+      sendIfFailed(conn.socket, game.unsubmitTrack(conn.playerId, msg.trackId));
       return;
-    }
     case 'player:autoSubmit': {
       if (!conn.playerId) return;
       const playerId = conn.playerId;
-      void game.autoSubmit(playerId, msg.candidates).then((r) => {
-        if (!r.ok) sendError(conn.socket, r.code, r.message);
-      });
+      void game.autoSubmit(playerId, msg.candidates).then((r) => sendIfFailed(conn.socket, r));
       return;
     }
-    case 'player:vote': {
+    case 'player:vote':
       if (!conn.playerId) return;
-      const r = game.castVote(conn.playerId, msg.guessId);
-      if (!r.ok) sendError(conn.socket, r.code, r.message);
+      sendIfFailed(conn.socket, game.castVote(conn.playerId, msg.guessId));
       return;
-    }
   }
 }
 

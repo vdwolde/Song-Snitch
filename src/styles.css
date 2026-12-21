@@ -4,10 +4,6 @@
    and the shadcn bridge. Dark Mode is the default, Light Mode follows the system. */
 
 :root {
-  --radius-sm: var(--radius-control); /* 8px: inputs, small chips */
-  --radius-md: var(--radius-card); /* 14px: buttons, list rows */
-  --radius-lg: var(--radius-card);
-
   /* Dark ink for any label that sits on a vivid fill (signal or player colour), in both modes. */
   --ink: var(--neutral-dark-ground);
 
@@ -154,7 +150,7 @@ p {
   color: var(--danger-text);
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   border: 1px solid var(--danger);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   padding: var(--space-8) var(--space-12);
   cursor: pointer;
 }
@@ -364,18 +360,19 @@ label {
   text-align: center;
   font-size: 1.15rem;
 }
-.host-lobby {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1.25rem;
-}
+.host-lobby,
 .host-auth,
-.host-create {
+.host-create,
+.host-playing,
+.host-reveal,
+.host-finished {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-16);
+}
+.host-lobby {
+  gap: 1.25rem;
 }
 /* The Connect screen is the first thing a room sees: centre it in the viewport instead of leaving an empty band
    below it. 80px leaves room for the "By vdWolde" footer under <main>. */
@@ -414,17 +411,7 @@ label {
   border: 1px solid var(--edge);
   border-radius: var(--radius-pill);
 }
-.host-playing,
-.host-reveal,
-.host-finished {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-16);
-}
-.host-playing > *,
-.host-reveal > *,
-.host-finished > * {
+:is(.host-playing, .host-reveal, .host-finished) > * {
   margin-top: 0;
   margin-bottom: 0;
 }

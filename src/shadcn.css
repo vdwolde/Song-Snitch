@@ -44,5 +44,5 @@
 }
 
 :root {
-  --radius: 14px; /* matches this app's own --radius-md */
+  --radius: 14px; /* matches this app's own --radius-card */
 }
