@@ -275,3 +275,12 @@ test('round flow: trackEnded waits for playback, endRound runs once, nextRound o
   assert.equal(game.getRoom()!.phase, 'finished');
   assert.equal(game.hostState().round, null);
 });
+
+test('hostState and playerState embed a given roster as is, and build the same one without it', () => {
+  const { players } = startedGame(3);
+  const views = game.playerViews();
+  assert.equal(game.hostState(views).players, views);
+  assert.equal(game.playerState(players[0].playerId, views)!.players, views);
+  assert.deepEqual(game.hostState(), game.hostState(views));
+  assert.deepEqual(game.playerState(players[1].playerId), game.playerState(players[1].playerId, views));
+});

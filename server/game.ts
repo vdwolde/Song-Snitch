@@ -114,7 +114,8 @@ function publicTrack(t: TrackInfo): Reveal['track'] {
   return { name: t.name, artists: t.artists, albumArt: t.albumArt };
 }
 
-function playerViews(): PlayerView[] {
+// A broadcast builds this once and hands it to hostState/playerState, so N screens share one array.
+export function playerViews(): PlayerView[] {
   if (!room) return [];
   return [...room.players.values()].map((p) => ({
     id: p.id,
@@ -434,7 +435,7 @@ export function nextRound(): void {
   startRound(next);
 }
 
-export function hostState(): HostState {
+export function hostState(views: PlayerView[] = playerViews()): HostState {
   const r = currentRound();
   return {
     code: room?.code ?? '',
@@ -442,7 +443,7 @@ export function hostState(): HostState {
     songsPerPlayer: room?.songsPerPlayer ?? DEFAULT_SONGS_PER_PLAYER,
     mode: room?.mode ?? 'manual',
     lanUrl: net.primaryLanUrl(PORT),
-    players: playerViews(),
+    players: views,
     needsDevice: !deviceId,
     spotifyUser: spotify.getHostUser(),
     round:
@@ -452,7 +453,7 @@ export function hostState(): HostState {
   };
 }
 
-export function playerState(playerId: string): PlayerState | null {
+export function playerState(playerId: string, views: PlayerView[] = playerViews()): PlayerState | null {
   if (!room) return null;
   const you = room.players.get(playerId);
   if (!you) return null;
@@ -463,7 +464,7 @@ export function playerState(playerId: string): PlayerState | null {
     songsPerPlayer: room.songsPerPlayer,
     mode: room.mode,
     you: { id: you.id, name: you.name, colour: you.colour, score: you.score },
-    players: playerViews(),
+    players: views,
     yourSubmissions: you.submissions.map((t) => ({ id: t.id, name: t.name, artists: t.artists })),
     round:
       r && room.phase === 'playing'

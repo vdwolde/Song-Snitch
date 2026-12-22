@@ -2,7 +2,7 @@
 // reach it), so this file is what makes that defensible: reject anything whose Host
 // header isn't a private-LAN or loopback address, and gate host-only actions on the
 // request actually originating from loopback.
-import { networkInterfaces } from 'node:os';
+import os from 'node:os';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import * as spotify from './spotify';
 
@@ -30,14 +30,28 @@ export function isLoopback(ip: string): boolean {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 }
 
-export function primaryLanUrl(port: number): string {
-  const nets = networkInterfaces();
-  for (const iface of Object.values(nets)) {
+// os.networkInterfaces() is a blocking OS call (about 6 ms on Windows) and every state
+// broadcast asks for the LAN URL, so the address is kept for LAN_ADDRESS_TTL_MS. Node has no
+// network-change event: a changed address shows up on the first read after the TTL.
+const LAN_ADDRESS_TTL_MS = 5000;
+let lanAddress: { address: string; readAt: number } | undefined;
+
+function readLanAddress(): string {
+  for (const iface of Object.values(os.networkInterfaces())) {
     for (const addr of iface ?? []) {
-      if (addr.family === 'IPv4' && !addr.internal) return `http://${addr.address}:${port}`;
+      if (addr.family === 'IPv4' && !addr.internal) return addr.address;
     }
   }
-  return `http://127.0.0.1:${port}`;
+  return '127.0.0.1';
+}
+
+export function primaryLanUrl(port: number): string {
+  const now = Date.now();
+  // now < readAt: the wall clock moved back, so the age is unknown — read again.
+  if (!lanAddress || now < lanAddress.readAt || now - lanAddress.readAt >= LAN_ADDRESS_TTL_MS) {
+    lanAddress = { address: readLanAddress(), readAt: now };
+  }
+  return `http://${lanAddress.address}:${port}`;
 }
 
 export function parseCookie(header: string | undefined, name: string): string | undefined {

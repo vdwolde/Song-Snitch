@@ -55,6 +55,11 @@ function send(socket: WsLike, msg: ServerMsg): void {
   if (socket.readyState === OPEN) socket.send(JSON.stringify(msg));
 }
 
+// For a message that goes to every socket: the caller stringifies it once.
+function sendRaw(socket: WsLike, json: string): void {
+  if (socket.readyState === OPEN) socket.send(json);
+}
+
 function sendError(socket: WsLike, code: ErrorCode, message: string): void {
   send(socket, { t: 'error', code, message });
 }
@@ -164,17 +169,19 @@ function handle(conn: Conn, msg: ClientMsg): void {
 }
 
 function broadcastState(): void {
-  const hostState = game.hostState();
+  const views = game.playerViews();
+  const hostState = game.hostState(views);
   for (const c of conns) {
     if (c.role === 'host') {
       send(c.socket, { t: 'host:state', ...hostState });
     } else if (c.playerId) {
-      const state = game.playerState(c.playerId);
+      const state = game.playerState(c.playerId, views);
       if (state) send(c.socket, { t: 'player:state', ...state });
     }
   }
 }
 
 function broadcastReveal(reveal: Reveal): void {
-  for (const c of conns) send(c.socket, { t: 'reveal', ...reveal });
+  const json = JSON.stringify({ t: 'reveal', ...reveal } satisfies ServerMsg);
+  for (const c of conns) sendRaw(c.socket, json);
 }
