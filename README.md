@@ -137,8 +137,9 @@ Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
 
 `Start Song Snitch.bat` does the following:
 
-1. Checks Node.js is on `PATH` (22+).
-2. Installs dependencies on first run, or whenever `package.json` has changed.
+1. Checks Node.js is on `PATH` (22.12+).
+2. Installs dependencies on first run, after a failed install, or when `package.json` or
+   `package-lock.json` changed.
 3. Builds the client, then starts the server bound to your LAN — printing both the
    host's own URL and the URL phones should join. The first LAN connection may trigger
    a Windows Firewall prompt; choose **Private networks** and **Allow**, or phones won't

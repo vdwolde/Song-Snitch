@@ -19,27 +19,31 @@ echo Step 1 of %TOTAL%: Checking Node.js...
 where node >nul 2>&1
 if errorlevel 1 (
     echo.
-    echo Node.js was not found on PATH. Install Node 22+ from https://nodejs.org
+    echo Node.js was not found on PATH. Install Node 22.12 or newer from https://nodejs.org
     echo then run this file again.
     pause
     exit /b 1
 )
-for /f "delims=" %%v in ('node --version') do echo [ok] Using Node %%v
+rem  22.12 is "engines" in package.json.
+call node -e "const [a,b]=process.versions.node.split('.'); if (a*1000+ +b<22012) process.exit(1); console.log('[ok] Using Node '+process.version)"
+if errorlevel 1 (
+    echo.
+    echo This Node.js is too old. Install Node 22.12 or newer from https://nodejs.org
+    echo then run this file again.
+    pause
+    exit /b 1
+)
 echo.
 
 rem ------------------------------------------------------------
-rem  Step 2: install dependencies (first run / when package.json changed)
+rem  Step 2: install dependencies (first run, after a failed install, or new package files)
 rem ------------------------------------------------------------
 echo Step 2 of %TOTAL%: Getting the app's building blocks ready...
-if not exist "node_modules" (
+rem  npm writes node_modules\.package-lock.json after each successful install, and only then.
+call node -e "const t=(f)=>require('fs').statSync(f,{throwIfNoEntry:false})?.mtimeMs; process.exit(t('node_modules/.package-lock.json')>=Math.max(t('package.json'),t('package-lock.json'))?0:1)"
+if errorlevel 1 (
     call npm install
     if errorlevel 1 goto :fail
-) else (
-    powershell -NoProfile -Command "$p=Get-Item 'package.json'; $s=Get-Item 'node_modules' -ErrorAction SilentlyContinue; if($s -and $s.LastWriteTime -ge $p.LastWriteTime){exit 0}else{exit 1}"
-    if errorlevel 1 (
-        call npm install
-        if errorlevel 1 goto :fail
-    )
 )
 echo.
 
@@ -54,7 +58,8 @@ if not errorlevel 1 (
     exit /b 0
 )
 
-call npm run build
+rem  node runs both tools itself: npm's .cmd files in node_modules\.bin break when the folder path has an "&".
+call node node_modules\vite\bin\vite.js build
 if errorlevel 1 goto :fail
 
 echo.
@@ -65,7 +70,7 @@ echo.
 
 set "OPEN_BROWSER=1"
 set "BIND_LAN=1"
-call npm run serve
+call node --import tsx server\index.ts
 
 exit /b 0
 
