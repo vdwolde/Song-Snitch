@@ -77,7 +77,7 @@ they are choices, not omissions.
 | Gap | Impact | Status |
 | --- | --- | --- |
 | Server restart loses all game state (room, scores, Spotify session) | Have to start over | Accepted — see ADR-001 |
-| Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start-Project.bat warns before serving; not otherwise mitigated |
+| Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start Song Snitch.bat warns before serving; not otherwise mitigated |
 | AP/client isolation on some routers blocks phone-to-host LAN traffic entirely | Game unplayable on that network | Untested — verify a phone can reach `/api/health` days before a party, not at it |
 | `npm audit` reports vulnerabilities in dev-only transitive deps (esbuild/Vite's dev server) | None at runtime — dev-server only, LAN-only tool | Open, low priority |
 | Never verified end-to-end with real phones (only desktop multi-tab) | Phone-only failure modes (screen-lock WS drop, iOS Safari layout) unconfirmed | Open — see README's phone-test checklist |

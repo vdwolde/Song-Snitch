@@ -133,9 +133,9 @@ cd Song-Snitch
 ```
 
 Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
-**`Start-Project.bat`**.
+**`Start Song Snitch.bat`**.
 
-`Start-Project.bat` does the following:
+`Start Song Snitch.bat` does the following:
 
 1. Checks Node.js is on `PATH` (22+).
 2. Installs dependencies on first run, or whenever `package.json` has changed.
@@ -219,7 +219,7 @@ to a LAN address on every browser, and some — iOS notably — block it outrigh
 | What | Where | Trigger |
 | --- | --- | --- |
 | `github-pages/callback.html` | GitHub Pages | `.github/workflows/pages.yml`, whenever that file changes |
-| Everything else (server, host screen, player screen) | The host's own laptop, always | `Start-Project.bat` / `npm start` — never deployed anywhere |
+| Everything else (server, host screen, player screen) | The host's own laptop, always | `Start Song Snitch.bat` / `npm start` — never deployed anywhere |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

@@ -8,7 +8,7 @@ reality, not with aspiration. Rationale for trust-boundary choices belongs in
 
 LAN-only, semi-trusted: the realistic "attacker" is a curious or competitive player on
 the same home WiFi, not an internet adversary. The server binds `0.0.0.0` only when
-`Start-Project.bat` sets `BIND_LAN=1`; a bare `npm run serve` stays loopback-only. The
+`Start Song Snitch.bat` sets `BIND_LAN=1`; a bare `npm run serve` stays loopback-only. The
 game itself — server, host screen, player screen — is never internet-exposed; there is
 no deployment target (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 

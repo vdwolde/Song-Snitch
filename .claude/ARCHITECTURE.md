@@ -106,7 +106,7 @@ already set and no-ops.
 ## Deployment topology
 
 There is no deployment target for the game itself. Song Snitch runs entirely on the
-host's own laptop for the length of one game night: `Start-Project.bat` (or
+host's own laptop for the length of one game night: `Start Song Snitch.bat` (or
 `npm start`) builds and serves on `0.0.0.0:5178`, phones join over the same WiFi. No TLS
 termination, no health-check platform — `/api/health` exists only for the launcher's
 own single-instance check.

@@ -35,7 +35,7 @@ player's own login. See [DECISIONS.md](DECISIONS.md) ADR-006.
 
 | Method | Path | Purpose | Auth |
 | --- | --- | --- | --- |
-| GET | `/api/health` | Liveness check; also the launcher's single-instance detector — don't change the response shape without updating `Start-Project.bat` | None |
+| GET | `/api/health` | Liveness check; also the launcher's single-instance detector — don't change the response shape without updating `Start Song Snitch.bat` | None |
 | GET | `/auth/login` | Redirects to Spotify's consent screen (PKCE) | Self-limiting: the registered `redirect_uri` is fixed to `127.0.0.1`, so only a request that originated there can ever complete |
 | GET | `/callback` | Spotify's OAuth redirect target — exchanges the code, verifies Premium, sets the host cookie | Must match the `redirect_uri` used to start the flow, exactly |
 | GET | `/api/host/status` | `{ authed: boolean, user: string \| null }` | None |
@@ -79,6 +79,6 @@ until its first message; `host:*` messages are gated the same way as `/api/host/
 
 ## Health check
 
-`GET /api/health` → `{ "ok": true }`. `Start-Project.bat` polls this exact shape to
+`GET /api/health` → `{ "ok": true }`. `Start Song Snitch.bat` polls this exact shape to
 detect an already-running instance before starting a second one — don't change it
 without updating the launcher too.
