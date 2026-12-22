@@ -71,7 +71,8 @@ Several player colours sit in the amber/orange/yellow family, which is why the l
 
 Self-hosted from `src/brand/fonts/` (woff2, Vite hashes them into `dist/assets/`, so they get the immutable
 cache header); no CDN. `html` runs at 16 px (the guide's body-large size, never below 14 px); the `.host`
-screen sets 18.4 px. Large display type (`.host-question`, `.room-code`) is Sora 700 with the guide's negative
+screen sets 18.4 px. Past 1280 x 720 the host screen's root grows with the window (24 px at 1080p), so a TV
+stays readable; type-role tokens in px do not grow, so the host sizes its headings in rem. Large display type (`.host-question`, `.room-code`) is Sora 700 with the guide's negative
 tracking. Sora's glyph coverage is Latin and Latin Extended: Spotify text in other scripts falls back to the
 system font, which is acceptable because it only appears in list rows and one h2.
 
@@ -112,7 +113,7 @@ state; the server's next broadcast is the only source of truth. Three pieces rep
 ## Layout & spacing
 
 Spacing and radii come from the guide (`--space-*`, `--radius-control` 8, `--radius-card` 14, `--radius-pill`).
-`.host` is a centred 1000 px column; big moments use `clamp()` so they scale down on a narrow laptop.
+`.host` is a centred 62.5rem column (1000 px at 16 px); big moments use `clamp()` so they scale down on a narrow laptop.
 `.player` is a 480 px column with `env(safe-area-inset-bottom)` padding. Elevation is by lightness and a 1 px
 edge, never a drop shadow. The backlight is on the root surface only (never on a card, never animated).
 
@@ -177,6 +178,9 @@ both modes (`prefers-color-scheme`) on the host and phone widths.
 
 ## Changelog
 
+- 2026-12-22 polish: long names and titles wrap on every screen (no sideways scroll), phone screens get spacing
+  between blocks, the host screen grows on a TV, error banners keep clear of their neighbours, Loading and
+  Connecting are centred on the host.
 - 2026-11-07 apply Brand Guide v1.0: Amber signal, glow High, Sora + DM Sans self-hosted, Dark and Light Mode,
   vivid player colours with initials, icon set, copy pass. fingerprint amended: style, Anton/Epilogue game-show
   blocks with sticker buttons and dark-only, to the guide's graphite and signal system.

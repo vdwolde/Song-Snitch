@@ -225,8 +225,11 @@ export function HostApp() {
           <p>{reveal.track.artists}</p>
           <div className="reveal-card" data-colour={submitter?.colour}>
             <p className="reveal-answer">
-              Added by <Swatch name={submitter?.name ?? '?'} />{' '}
-              <strong>{submitter?.name}</strong>
+              Added by{' '}
+              <span className="reveal-who">
+                <Swatch name={submitter?.name ?? '?'} />{' '}
+                <strong>{submitter?.name}</strong>
+              </span>
             </p>
           </div>
           <ul className="roster">

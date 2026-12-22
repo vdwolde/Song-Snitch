@@ -99,9 +99,9 @@ final leaderboard.** Full diagrams and the round-end race condition live in
 [![React][React.badge]][React-url]
 [![Fastify][Fastify.badge]][Fastify-url]
 
-- **Backend:** Node.js 22+, TypeScript (ESM, no compile step via `tsx`), Fastify 5 +
+- **Backend:** Node.js 22.12+, TypeScript (ESM, no compile step via `tsx`), Fastify 5 +
   `@fastify/websocket`, npm
-- **Frontend:** React 19, Vite 8, plain CSS (no framework)
+- **Frontend:** React 19, Vite 8, plain CSS on Tailwind CSS v4's base styles, with shadcn/ui on Base UI ready for new parts
 - **Data:** none — game state is in-memory only, nothing persists past the process
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

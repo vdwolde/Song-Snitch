@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { CircleAlert, Trophy } from 'lucide-react';
 import type { PlayerView } from '../shared/types';
 
-/** The mark beside the app name (Brand Guide v1.0: never below 24 px). */
+/** The mark beside the app name (Brand Guide: never below 24 px). */
 export function Brand() {
   return (
     <div className="brand">

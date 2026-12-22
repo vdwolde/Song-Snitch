@@ -78,6 +78,11 @@ html {
   line-height: 1.55;
 }
 
+/* The host screen is read from across a room: past 1280 x 720 its type grows with the screen (24 px at 1080p). */
+html:has(main.host) {
+  font-size: max(16px, min(1.25vw, 2.22vh));
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -117,8 +122,8 @@ p {
   margin-bottom: var(--space-16);
 }
 .brand-mark {
-  width: 40px;
-  height: 40px;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 10px;
 }
 .brand-title {
@@ -130,6 +135,9 @@ p {
 
 .status-line {
   color: var(--text-muted);
+}
+.status-line.pulsing:has(> .error)::after {
+  content: none; /* the dot would sit alone under the banner */
 }
 .status-line.pulsing::after {
   content: '';
@@ -154,6 +162,22 @@ p {
   padding: var(--space-8) var(--space-12);
   cursor: pointer;
 }
+main > .error {
+  margin-bottom: var(--space-16);
+}
+.status-line > .error,
+.join > .error {
+  margin-top: var(--space-16);
+}
+
+/* Typed names and Spotify titles can be one long word: break it rather than widen the page. */
+.host,
+.player {
+  overflow-wrap: anywhere;
+}
+.num {
+  white-space: nowrap;
+}
 
 /* Buttons: secondary by default (hairline edge), the signal fill only on the one primary action. */
 button,
@@ -162,7 +186,7 @@ a.button {
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
-  min-height: 40px;
+  min-height: 2.5rem;
   padding: 0 var(--space-16);
   font-family: var(--font-body);
   font-size: 1rem;
@@ -179,7 +203,7 @@ a.button {
 }
 button.primary,
 a.button.primary {
-  min-height: 48px;
+  min-height: 3rem;
   color: var(--ink);
   background: var(--signal-ui);
   border-color: transparent;
@@ -216,7 +240,7 @@ select {
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   color: var(--text);
-  font-size: 16px; /* iOS zooms on focus below 16px and the layout never recovers */
+  font-size: max(16px, 1rem); /* iOS zooms on focus below 16px and the layout never recovers */
   width: 100%;
 }
 
@@ -228,6 +252,7 @@ label {
 /* A player's colour tile: the initial inside is the second cue, the name beside it the third. */
 .swatch {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 1.7em;
   height: 1.7em;
@@ -353,7 +378,7 @@ label {
 /* ---------- Host screen: a shared display read from across the room ---------- */
 
 .host {
-  max-width: 1000px;
+  max-width: 62.5rem;
   margin: 0 auto;
   /* A shared screen can be a phone or tablet in landscape: keep text out from under the notch and rounded corners. */
   padding: max(var(--space-32), env(safe-area-inset-top)) max(var(--space-32), env(safe-area-inset-right)) max(var(--space-32), env(safe-area-inset-bottom)) max(var(--space-32), env(safe-area-inset-left));
@@ -380,6 +405,10 @@ label {
   min-height: calc(100dvh - 80px);
   justify-content: center;
 }
+/* Loading and Connecting stand where the Connect screen stands, not against the top edge. */
+.host.status-line {
+  padding-top: 40dvh;
+}
 .room-code-card {
   background: var(--surface);
   border: 1px solid var(--edge);
@@ -394,16 +423,20 @@ label {
   color: var(--signal-text);
 }
 .room-code-card .lan-url {
+  overflow-wrap: normal; /* a URL to type stays on one line; the card grows */
   color: var(--text-muted);
   font-size: 1.2rem;
   margin: 0;
 }
 .host .qr {
+  width: min(15rem + var(--space-16), max(36dvh, 11rem)); /* a short screen still shows Start game */
+  image-rendering: pixelated;
   border-radius: var(--radius-card);
   background: white;
   padding: var(--space-8);
 }
 .host .round-counter {
+  white-space: nowrap;
   margin: 0;
   padding: var(--space-8) var(--space-16);
   color: var(--text-muted);
@@ -417,6 +450,8 @@ label {
 }
 .host-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
   align-items: center;
   justify-content: space-between;
   width: 100%;
@@ -443,8 +478,9 @@ label {
   color: var(--text-muted);
 }
 .track-card .album-art {
-  width: 96px;
-  height: 96px;
+  flex: none;
+  width: 6rem;
+  height: 6rem;
 }
 .host-question {
   margin: var(--space-8) 0 var(--space-16);
@@ -471,12 +507,17 @@ label {
   font-size: 1.2rem;
 }
 .host-create label {
+  white-space: nowrap; /* "Mode" must not break beside the full-width select */
   display: flex;
   align-items: center;
   gap: var(--space-8);
 }
 .host-create input {
   width: 5rem;
+}
+.host .leaderboard {
+  width: min(100%, 30rem); /* a column as wide as the longest name leaves no room between it and its score */
+  text-align: left;
 }
 
 .reveal-card {
@@ -492,7 +533,7 @@ label {
   font-weight: 700;
 }
 .reveal-who {
-  white-space: nowrap;
+  display: inline-block; /* name and tile move to the next line together, and still wrap when too long for one */
 }
 
 /* ---------- Player screen: a phone in someone's hand ---------- */
@@ -537,8 +578,23 @@ label {
   }
 }
 
+.player-lobby,
+.player .search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.player .search {
+  gap: var(--space-8);
+}
+.player ul:empty {
+  position: absolute; /* an empty list takes no gap, and stays in the accessibility tree */
+}
+.player .album-art {
+  margin-bottom: var(--space-12);
+}
+
 .top-tracks-import {
-  margin: var(--space-12) 0;
   text-align: center;
 }
 .top-tracks-import p {
@@ -547,6 +603,8 @@ label {
 
 .player .submissions,
 .player .results {
+  display: grid;
+  gap: var(--space-8);
   list-style: none;
   padding: 0;
 }
@@ -559,7 +617,6 @@ label {
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--radius-control);
-  margin-bottom: var(--space-8);
 }
 .player .submissions li span,
 .player .results li span {
@@ -567,9 +624,11 @@ label {
 }
 .player .submissions li button,
 .player .results li button {
+  flex: none;
   min-height: 32px;
 }
 .player .results img {
+  flex: none;
   width: 2.5rem;
   height: 2.5rem;
   border-radius: var(--radius-control);
@@ -623,12 +682,14 @@ label {
 }
 
 .your-turn {
+  margin: var(--space-16) 0 var(--space-8);
   font: var(--type-heading-2);
   letter-spacing: -0.01em;
   color: var(--signal-text);
 }
 
 .player .reveal-card {
+  margin-top: var(--space-16);
   text-align: center;
   padding: var(--space-24) var(--space-16);
 }
