@@ -8,6 +8,7 @@ import * as net from './net';
 import * as spotify from './spotify';
 import {
   DEFAULT_SONGS_PER_PLAYER,
+  MAX_CANDIDATES,
   MAX_PLAYERS,
   PLAYER_COLOURS,
   type ErrorCode,
@@ -83,7 +84,7 @@ export function isValidPlayerToken(token: string): boolean {
   return false;
 }
 
-type Result<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string };
+export type Result<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string };
 function ok<T>(value: T): Result<T> {
   return { ok: true, value };
 }
@@ -114,8 +115,7 @@ function publicTrack(t: TrackInfo): Reveal['track'] {
   return { name: t.name, artists: t.artists, albumArt: t.albumArt };
 }
 
-// A broadcast builds this once and hands it to hostState/playerState, so N screens share one array.
-export function playerViews(): PlayerView[] {
+function playerViews(): PlayerView[] {
   if (!room) return [];
   return [...room.players.values()].map((p) => ({
     id: p.id,
@@ -130,7 +130,8 @@ export function playerViews(): PlayerView[] {
 function expectedVoters(r: Round): number {
   if (!room) return 0;
   let n = 0;
-  for (const p of room.players.values()) if (p.connected && p.id !== r.submitterId) n++;
+  // A player who voted and then lost the connection still counts: that vote is in `votes`.
+  for (const p of room.players.values()) if ((p.connected || r.votes.has(p.id)) && p.id !== r.submitterId) n++;
   return n;
 }
 
@@ -239,11 +240,11 @@ export function setPlayerConnected(playerId: string, connected: boolean): void {
 }
 
 export function submitTrack(playerId: string, track: TrackInfo): Result<void> {
-  if (!room || room.phase !== 'lobby') return err('bad-room', 'Submissions are closed');
-  const p = room.players.get(playerId);
-  if (!p) return err('bad-room', 'Unknown player');
-  // 'submit-rejected', not 'bad-room' — the player is still valid, only this particular
-  // song was; PlayerApp must not treat these as "your session is dead."
+  const p = room?.players.get(playerId);
+  // 'bad-room' only for no such room or player: PlayerApp signs the phone out on it, so no
+  // refusal of a valid player may use it.
+  if (!room || !p) return err('bad-room', 'Unknown player');
+  if (room.phase !== 'lobby') return err('action-rejected', 'Submissions are closed');
   if (p.submissions.length >= room.songsPerPlayer) return err('submit-rejected', "You've submitted enough songs");
   for (const other of room.players.values()) {
     if (other.submissions.some((t) => t.id === track.id)) {
@@ -256,12 +257,12 @@ export function submitTrack(playerId: string, track: TrackInfo): Result<void> {
 }
 
 export function unsubmitTrack(playerId: string, trackId: string): Result<void> {
-  if (!room || room.phase !== 'lobby') return err('bad-room', 'Submissions are closed');
+  const p = room?.players.get(playerId);
+  if (!room || !p) return err('bad-room', 'Unknown player');
+  if (room.phase !== 'lobby') return err('action-rejected', 'Submissions are closed');
   // Removing an auto-imported song would just have it re-imported on the next
   // top-tracks submit — there's nothing to remove it FOR in this mode.
   if (room.mode === 'top-tracks') return err('submit-rejected', 'Songs are auto-imported in this mode');
-  const p = room.players.get(playerId);
-  if (!p) return err('bad-room', 'Unknown player');
   p.submissions = p.submissions.filter((t) => t.id !== trackId);
   notifyState?.();
   return ok(undefined);
@@ -274,15 +275,15 @@ export function unsubmitTrack(playerId: string, trackId: string): Result<void> {
 // Async because it calls Spotify — re-checks the room/player after the await, since
 // the room can move on while a phone is mid-request.
 export async function autoSubmit(playerId: string, candidates: TrackInfo[]): Promise<Result<void>> {
-  if (!room || room.phase !== 'lobby' || room.mode !== 'top-tracks') {
-    return err('bad-room', 'Submissions are closed');
-  }
   const requestingRoom = room;
-  const p = requestingRoom.players.get(playerId);
-  if (!p) return err('bad-room', 'Unknown player');
+  const p = requestingRoom?.players.get(playerId);
+  if (!requestingRoom || !p) return err('bad-room', 'Unknown player');
+  if (requestingRoom.phase !== 'lobby' || requestingRoom.mode !== 'top-tracks') {
+    return err('action-rejected', 'Submissions are closed');
+  }
   if (p.submissions.length >= requestingRoom.songsPerPlayer) return ok(undefined);
 
-  const capped = candidates.slice(0, 50);
+  const capped = candidates.slice(0, MAX_CANDIDATES);
   let playable: Set<string>;
   try {
     playable = await spotify.playableIds(
@@ -296,7 +297,9 @@ export async function autoSubmit(playerId: string, candidates: TrackInfo[]): Pro
     playable = new Set(capped.map((c) => c.id));
   }
 
-  if (room !== requestingRoom || room.phase !== 'lobby') return err('bad-room', 'Submissions are closed');
+  // The host replaced the room while Spotify answered: this player is not in the new one.
+  if (room !== requestingRoom) return err('bad-room', 'Submissions are closed');
+  if (room.phase !== 'lobby') return err('action-rejected', 'Submissions are closed');
   const stillP = room.players.get(playerId);
   if (!stillP) return err('bad-room', 'Unknown player');
 
@@ -323,11 +326,11 @@ export async function autoSubmit(playerId: string, candidates: TrackInfo[]): Pro
 }
 
 export function startGame(): Result<void> {
-  if (!room || room.phase !== 'lobby') return err('bad-room', 'No room in the lobby phase');
+  if (!room || room.phase !== 'lobby') return err('action-rejected', 'No room in the lobby phase');
   const players = [...room.players.values()];
-  if (players.length < 2) return err('bad-room', 'Need at least 2 players to start');
+  if (players.length < 2) return err('action-rejected', 'Need at least 2 players to start');
   if (players.some((p) => p.submissions.length !== room!.songsPerPlayer)) {
-    return err('bad-room', 'Not everyone has submitted enough songs yet');
+    return err('action-rejected', 'Not everyone has submitted enough songs yet');
   }
   const rounds: Round[] = [];
   for (const p of players) {
@@ -343,14 +346,14 @@ export function startGame(): Result<void> {
 }
 
 export function castVote(playerId: string, guessId: string): Result<void> {
-  if (!room || room.phase !== 'playing') return err('bad-room', 'No active round');
+  if (!room || !room.players.has(playerId)) return err('bad-room', 'Unknown player');
   const r = currentRound();
-  const voter = room.players.get(playerId);
-  const guessed = room.players.get(guessId);
-  if (!r || !voter || !guessed) return err('bad-room', 'Invalid vote');
-  if (playerId === r.submitterId) return err('bad-room', "You can't vote on your own song");
-  if (guessId === playerId) return err('bad-room', "You can't guess yourself");
-  if (r.votes.has(playerId)) return err('bad-room', 'Already voted');
+  // A tap just as the round ends lands here, so the text says what the player saw happen.
+  if (room.phase !== 'playing' || !r) return err('action-rejected', 'Too late: voting on that song has closed');
+  if (!room.players.has(guessId)) return err('action-rejected', 'Invalid vote');
+  if (playerId === r.submitterId) return err('action-rejected', "You can't vote on your own song");
+  if (guessId === playerId) return err('action-rejected', "You can't guess yourself");
+  if (r.votes.has(playerId)) return err('action-rejected', 'Already voted');
   r.votes.set(playerId, guessId);
   notifyState?.();
   maybeEndOnAllVoted(r);
@@ -435,7 +438,7 @@ export function nextRound(): void {
   startRound(next);
 }
 
-export function hostState(views: PlayerView[] = playerViews()): HostState {
+export function hostState(): HostState {
   const r = currentRound();
   return {
     code: room?.code ?? '',
@@ -443,7 +446,7 @@ export function hostState(views: PlayerView[] = playerViews()): HostState {
     songsPerPlayer: room?.songsPerPlayer ?? DEFAULT_SONGS_PER_PLAYER,
     mode: room?.mode ?? 'manual',
     lanUrl: net.primaryLanUrl(PORT),
-    players: views,
+    players: playerViews(),
     needsDevice: !deviceId,
     spotifyUser: spotify.getHostUser(),
     round:
@@ -453,7 +456,7 @@ export function hostState(views: PlayerView[] = playerViews()): HostState {
   };
 }
 
-export function playerState(playerId: string, views: PlayerView[] = playerViews()): PlayerState | null {
+export function playerState(playerId: string): PlayerState | null {
   if (!room) return null;
   const you = room.players.get(playerId);
   if (!you) return null;
@@ -464,7 +467,7 @@ export function playerState(playerId: string, views: PlayerView[] = playerViews(
     songsPerPlayer: room.songsPerPlayer,
     mode: room.mode,
     you: { id: you.id, name: you.name, colour: you.colour, score: you.score },
-    players: views,
+    players: playerViews(),
     yourSubmissions: you.submissions.map((t) => ({ id: t.id, name: t.name, artists: t.artists })),
     round:
       r && room.phase === 'playing'

@@ -2,6 +2,7 @@
 // logic lives in server/game.ts — this file only routes messages to it and fans state
 // back out to the right sockets.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { parseClientMsg } from './client-msg';
 import * as game from './game';
 import { isHostRequest } from './net';
 import type { ClientMsg, ErrorCode, Reveal, ServerMsg } from '../shared/types';
@@ -35,13 +36,8 @@ export function registerWs(app: FastifyInstance): void {
     conns.add(conn);
 
     socket.on('message', (raw: Buffer) => {
-      let msg: ClientMsg;
-      try {
-        msg = JSON.parse(raw.toString());
-      } catch {
-        return;
-      }
-      handle(conn, msg);
+      const msg = parseClientMsg(raw.toString());
+      if (msg) handle(conn, msg);
     });
 
     socket.on('close', () => {
@@ -55,16 +51,11 @@ function send(socket: WsLike, msg: ServerMsg): void {
   if (socket.readyState === OPEN) socket.send(JSON.stringify(msg));
 }
 
-// For a message that goes to every socket: the caller stringifies it once.
-function sendRaw(socket: WsLike, json: string): void {
-  if (socket.readyState === OPEN) socket.send(json);
-}
-
 function sendError(socket: WsLike, code: ErrorCode, message: string): void {
   send(socket, { t: 'error', code, message });
 }
 
-function sendIfFailed(socket: WsLike, r: { ok: true } | { ok: false; code: ErrorCode; message: string }): void {
+function sendIfFailed(socket: WsLike, r: game.Result<unknown>): void {
   if (!r.ok) sendError(socket, r.code, r.message);
 }
 
@@ -155,12 +146,14 @@ function handle(conn: Conn, msg: ClientMsg): void {
       if (!conn.playerId) return;
       sendIfFailed(conn.socket, game.unsubmitTrack(conn.playerId, msg.trackId));
       return;
-    case 'player:autoSubmit': {
+    case 'player:autoSubmit':
       if (!conn.playerId) return;
-      const playerId = conn.playerId;
-      void game.autoSubmit(playerId, msg.candidates).then((r) => sendIfFailed(conn.socket, r));
+      game
+        .autoSubmit(conn.playerId, msg.candidates)
+        .then((r) => sendIfFailed(conn.socket, r))
+        // Not expected to happen; if it does, the server stays up and the player picks by hand.
+        .catch(() => sendError(conn.socket, 'submit-rejected', 'Could not add your songs — pick them yourself'));
       return;
-    }
     case 'player:vote':
       if (!conn.playerId) return;
       sendIfFailed(conn.socket, game.castVote(conn.playerId, msg.guessId));
@@ -169,19 +162,17 @@ function handle(conn: Conn, msg: ClientMsg): void {
 }
 
 function broadcastState(): void {
-  const views = game.playerViews();
-  const hostState = game.hostState(views);
+  const hostState = game.hostState();
   for (const c of conns) {
     if (c.role === 'host') {
       send(c.socket, { t: 'host:state', ...hostState });
     } else if (c.playerId) {
-      const state = game.playerState(c.playerId, views);
+      const state = game.playerState(c.playerId);
       if (state) send(c.socket, { t: 'player:state', ...state });
     }
   }
 }
 
 function broadcastReveal(reveal: Reveal): void {
-  const json = JSON.stringify({ t: 'reveal', ...reveal } satisfies ServerMsg);
-  for (const c of conns) sendRaw(c.socket, json);
+  for (const c of conns) send(c.socket, { t: 'reveal', ...reveal });
 }

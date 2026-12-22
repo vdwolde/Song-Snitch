@@ -104,6 +104,7 @@ p {
   font-family: var(--font-display);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .icon {
@@ -160,7 +161,17 @@ p {
   border: 1px solid var(--danger);
   border-radius: var(--radius-control);
   padding: var(--space-8) var(--space-12);
-  cursor: pointer;
+}
+/* The close button fills the banner's height through its padding; only its 44 px touch size makes the banner 3 px taller. */
+.error-close {
+  flex: none;
+  align-self: center;
+  min-width: 2.5rem;
+  margin: calc(-1 * var(--space-8)) calc(-1 * var(--space-12)) calc(-1 * var(--space-8)) auto;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border-color: transparent;
 }
 main > .error {
   margin-bottom: var(--space-16);
@@ -175,10 +186,6 @@ main > .error {
 .player {
   overflow-wrap: anywhere;
 }
-.num {
-  white-space: nowrap;
-}
-
 /* Buttons: secondary by default (hairline edge), the signal fill only on the one primary action. */
 button,
 a.button {
@@ -400,9 +407,10 @@ label {
   gap: 1.25rem;
 }
 /* The Connect screen is the first thing a room sees: centre it in the viewport instead of leaving an empty band
-   below it. 80px leaves room for the "By vdWolde" footer under <main>. */
+   below it. The reserve is for the "By vdWolde" footer under <main>: 48px of margins and one line that grows
+   with the host's root size. */
 .host-auth {
-  min-height: calc(100dvh - 80px);
+  min-height: calc(100dvh - max(80px, 48px + 1.5rem));
   justify-content: center;
 }
 /* Loading and Connecting stand where the Connect screen stands, not against the top edge. */
@@ -756,10 +764,12 @@ label {
   animation: rise-in var(--duration-base) var(--ease-enter) 300ms backwards;
 }
 
-/* A finger needs 44 px: the small Add / Remove buttons in the song lists grow on touch screens. */
+/* A finger needs 44 px: the small Add / Remove buttons in the song lists and the banner's close button
+   grow on touch screens. */
 @media (pointer: coarse) {
   .player .submissions li button,
-  .player .results li button {
+  .player .results li button,
+  .error-close {
     min-height: 44px;
     min-width: 44px;
   }

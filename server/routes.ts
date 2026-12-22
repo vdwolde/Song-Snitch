@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as spotify from './spotify';
 import * as game from './game';
 import { PORT } from './config';
@@ -15,16 +15,20 @@ const REDIRECT_URI = `http://127.0.0.1:${PORT}/callback`;
 // UI actually lives.
 const UI_ORIGIN = process.env.UI_ORIGIN ?? `http://127.0.0.1:${PORT}`;
 
+// The host logs in on the host laptop only. The fixed REDIRECT_URI does not stop a phone by itself:
+// it can change the failed redirect to the LAN address, and so replace or clear the host's session.
+async function loopbackOnly(req: FastifyRequest, reply: FastifyReply) {
+  if (!isLoopback(req.ip)) return reply.code(403).send({ error: 'Forbidden' });
+}
+
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/health', async () => ({ ok: true }));
 
-  // Only the host ever completes this — REDIRECT_URI is fixed to 127.0.0.1, so a
-  // phone that opens this link gets sent back to itself and the flow just fails.
-  app.get('/auth/login', async (_req, reply) => {
+  app.get('/auth/login', { onRequest: loopbackOnly }, async (_req, reply) => {
     reply.redirect(spotify.loginUrl(REDIRECT_URI));
   });
 
-  app.get('/callback', async (req, reply) => {
+  app.get('/callback', { onRequest: loopbackOnly }, async (req, reply) => {
     const { code, state, error } = req.query as { code?: string; state?: string; error?: string };
     if (error || !code || !state) {
       reply.redirect(`${UI_ORIGIN}/host?error=${encodeURIComponent(error ?? 'login_failed')}`);

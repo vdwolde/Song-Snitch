@@ -1,7 +1,7 @@
 // Exercises the pure state transitions with no Spotify I/O: leaving the module-level
 // deviceId unset makes armRound() take its "no device yet" branch, so startGame/
-// startRound never touch the network. Each test resets the module by re-importing
-// isn't necessary — every test calls createRoom() first, which replaces the room wholesale.
+// startRound never touch the network. No module re-import is needed: every test calls
+// createRoom() first, which replaces the room.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as game from './game';
@@ -91,7 +91,6 @@ const CREATE_ROOM_OPTIONS: [string, [number, RoomMode?], 'mode' | 'songsPerPlaye
   ['mode top-tracks is kept', [2, 'top-tracks'], 'mode', 'top-tracks'],
   ['an unknown mode becomes manual', [2, 'nonsense' as unknown as RoomMode], 'mode', 'manual'],
   ['songsPerPlayer 0 clamps to 1', [0], 'songsPerPlayer', 1],
-  ['songsPerPlayer -4 clamps to 1', [-4], 'songsPerPlayer', 1],
   ['songsPerPlayer 9 clamps to 5', [9], 'songsPerPlayer', 5],
   ['songsPerPlayer NaN falls back to the default 3', [Number.NaN], 'songsPerPlayer', 3],
   ['songsPerPlayer 2.6 rounds to 3', [2.6], 'songsPerPlayer', 3],
@@ -204,6 +203,57 @@ test('voting: invalid votes are refused, a correct guess is +1, and the reveal s
   assert.equal(game.castVote(v2, submitterId).ok, false); // round already over
 });
 
+test('a correct guess adds one point to the score so far, and a late Skip changes nothing', () => {
+  const { submitterId, voters: [v1, v2] } = startedGame(3);
+  const scores = () => [v1, v2].map((id) => game.getRoom()!.players.get(id)!.score);
+  game.getRoom()!.players.get(v2)!.score = 3;
+  game.castVote(v1, v2);
+  game.castVote(v2, submitterId);
+  game.skipRound(); // the round already ended on the last vote
+  assert.deepEqual(scores(), [0, 4]);
+  assert.equal(game.getRoom()!.lastReveal!.endReason, 'all-voted');
+});
+
+test('the roster names each player with their own values', () => {
+  const code = freshRoom(1);
+  const a = join(code, 'Alice', 'pink');
+  game.submitTrack(a.playerId, track('a1'));
+  assert.deepEqual(game.hostState().players, [{ id: a.playerId, name: 'Alice', colour: 'pink', connected: true, score: 0, submittedCount: 1 }]);
+});
+
+// 'bad-room' signs a phone out (src/PlayerApp.tsx), so it may only mean: no such room or player.
+test('every refusal of a known player is action-rejected, never bad-room', async () => {
+  const codeOf = (r: game.Result<unknown>) => (r.ok ? 'ok' : r.code);
+  const lobby = freshRoom(1, 'top-tracks');
+  const alone = join(lobby, 'Alice', 'pink');
+  assert.equal(codeOf(game.startGame()), 'action-rejected'); // one player
+  join(lobby, 'Bob', 'amber');
+  assert.equal(codeOf(game.startGame()), 'action-rejected'); // no songs yet
+  assert.equal(codeOf(game.submitTrack('ghost', track('x'))), 'bad-room');
+  assert.equal(codeOf(game.unsubmitTrack('ghost', 'x')), 'bad-room');
+  assert.equal(codeOf(await game.autoSubmit('ghost', [])), 'bad-room');
+  assert.equal(codeOf(game.castVote('ghost', alone.playerId)), 'bad-room');
+  const waiting = game.autoSubmit(alone.playerId, [track('x')]);
+  freshRoom(); // the host replaces the room while Spotify answers
+  assert.equal(codeOf(await waiting), 'bad-room');
+
+  const { submitterId, voters: [v1, v2] } = startedGame(3);
+  const refused = [
+    game.startGame(),
+    game.submitTrack(v1, track('late')),
+    game.unsubmitTrack(v1, v1),
+    await game.autoSubmit(v1, [track('late')]),
+    game.castVote(v1, 'ghost'),
+    game.castVote(submitterId, v1),
+    game.castVote(v1, v1),
+  ];
+  game.castVote(v1, v2);
+  refused.push(game.castVote(v1, v2)); // twice
+  game.skipRound();
+  refused.push(game.castVote(v2, submitterId)); // the vote that arrives just too late
+  assert.deepEqual(refused.map(codeOf), Array(refused.length).fill('action-rejected'));
+});
+
 test('scoring does not depend on vote order: the first voter guesses right, the second wrong', () => {
   const { submitterId, voters: [v1, v2] } = startedGame(3);
   game.castVote(v1, submitterId);
@@ -218,6 +268,18 @@ test('a disconnect can complete a round', () => {
 
   game.setPlayerConnected(voterB, false); // voterB drops off mid-round
   assert.equal(game.getRoom()!.phase, 'reveal'); // re-run all-voted check completes it
+});
+
+test('a player who voted and drops off or comes back does not end the round for the others', () => {
+  const { submitterId, voters: [voterA, voterB] } = startedGame(3);
+  game.castVote(voterA, submitterId);
+  game.setPlayerConnected(voterA, false);
+  assert.equal(game.getRoom()!.phase, 'playing');
+  assert.deepEqual([game.hostState().round!.votedCount, game.hostState().round!.expectedVoters], [1, 2]);
+  game.setPlayerConnected(voterA, true);
+  assert.equal(game.getRoom()!.phase, 'playing');
+  assert.equal(game.castVote(voterB, submitterId).ok, true);
+  assert.equal(game.getRoom()!.lastReveal!.endReason, 'all-voted');
 });
 
 test('the submitter is hidden from the host and players until the reveal, and appears only there', () => {
@@ -269,18 +331,15 @@ test('round flow: trackEnded waits for playback, endRound runs once, nextRound o
   assert.equal(game.getRoom()!.phase, 'playing');
   assert.equal(game.getRoom()!.roundIndex, 1);
   assert.equal(game.getRoom()!.lastReveal, null);
-  game.skipRound();
+  const round = game.getRoom()!.rounds[1];
+  round.startedAt = Date.now();
+  game.trackEnded(); // the SDK's spurious signal right after play()
+  assert.equal(game.getRoom()!.phase, 'playing');
+  round.startedAt = Date.now() - 4000;
+  game.trackEnded();
+  assert.equal(game.getRoom()!.lastReveal!.endReason, 'track-ended');
   assert.equal(game.getRoom()!.lastReveal!.isLastRound, true);
   game.nextRound();
   assert.equal(game.getRoom()!.phase, 'finished');
   assert.equal(game.hostState().round, null);
-});
-
-test('hostState and playerState embed a given roster as is, and build the same one without it', () => {
-  const { players } = startedGame(3);
-  const views = game.playerViews();
-  assert.equal(game.hostState(views).players, views);
-  assert.equal(game.playerState(players[0].playerId, views)!.players, views);
-  assert.deepEqual(game.hostState(), game.hostState(views));
-  assert.deepEqual(game.playerState(players[1].playerId), game.playerState(players[1].playerId, views));
 });

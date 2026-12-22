@@ -8,9 +8,10 @@ dependencies and commands see [STACK.md](STACK.md).
 ## System overview
 
 One Fastify process serves the whole game: two React entry points (host screen, player
-screen) over HTTP, one WebSocket for all real-time state, and it's the only thing that
-ever talks to Spotify. Everything runs on the host's own laptop; nothing is deployed
-anywhere, except one small static page unrelated to gameplay itself — see below.
+screen) over HTTP and one WebSocket for all real-time state. On the server, only
+`server/spotify.ts` talks to Spotify; the host tab (Web Playback SDK) and, in top-tracks mode,
+each player's phone also call Spotify directly. Everything runs on the host's own laptop; the
+one exception is a small static page (see [Deployment topology](#deployment-topology)).
 
 <!-- markdownlint-disable MD046 -->
 ```mermaid
@@ -23,38 +24,24 @@ graph LR
 ```
 <!-- markdownlint-enable MD046 -->
 
-The one thing NOT served by the host's own laptop: `github-pages/callback.html`, a
-static page with no server logic, published to GitHub Pages — the Spotify OAuth
-redirect target for a `top-tracks`-mode player's own login (a LAN address can never be
-a valid `redirect_uri`, see [DECISIONS.md](DECISIONS.md) ADR-004/ADR-006). It plays no
-role in manual mode and no role at all once a top-tracks login completes.
-
 ## Layers & dependency rules
 
-Dependencies point down this table; nothing below imports from something above it.
+A row imports only from rows above it. The client imports only from `shared/`.
 
 | Layer | Folder | Responsibility |
 | --- | --- | --- |
-| Wire contract | `shared/types.ts` | Client/server message and state shapes. No imports either direction. |
-| Game state | `server/game.ts` | The one `Room`; every state transition; the only writer of game state. |
-| Spotify | `server/spotify.ts` | The only file that knows a Spotify URL — auth, search, play/pause. |
-| Network guard | `server/net.ts` | LAN/loopback checks, used by `index.ts`, `routes.ts`, `ws.ts`. |
-| Transport | `server/ws.ts`, `server/routes.ts` | Socket registry + HTTP routes; call `game.ts`, hold no game state themselves. |
+| Wire contract | `shared/types.ts` | Client/server message and state shapes. Imports nothing. |
+| Helpers | `shared/top-tracks.ts`, `server/config.ts` | The top-tracks picker; the listening port. |
+| Spotify | `server/spotify.ts` | The only server file that knows a Spotify URL: PKCE auth, token refresh, search, play/pause. |
+| Network guard | `server/net.ts` | LAN/loopback checks, cookies, the LAN URL. |
+| Game state | `server/game.ts` | The one `Room`: `lobby → playing → reveal → finished`, scoring, round end. The only writer of game state. |
+| Transport | `server/client-msg.ts`, `server/ws.ts`, `server/routes.ts` | Shape check of each client message; socket identity, dispatch, broadcast; HTTP routes. Call `game.ts`, hold no game state. |
 | Bootstrap | `server/index.ts` | Wires everything above and binds the port. |
-| Client | `src/*.tsx`, `src/net.ts` | Two React apps sharing `shared/types.ts`; render whatever the server last sent. |
+| Client | `src/` | Host screen (`HostApp.tsx`), player screen (`PlayerApp.tsx`), shared pieces (`ui.tsx`), the socket hook (`net.ts`). Renders what the server last sent. |
+| Build step | `scripts/build-if-changed.mjs` | The launcher's build: skips Vite when no input changed. |
 
 Entry point: `server/index.ts` → registers the net guard, routes, and WS handler, then
 `app.listen()`.
-
-## Major components
-
-| Component | Location | Responsibility |
-| --- | --- | --- |
-| Room state machine | `server/game.ts` | `lobby → playing → reveal → finished`; scoring; round-end arbitration |
-| Spotify integration | `server/spotify.ts` | PKCE auth, token refresh, search, play/pause |
-| WebSocket router | `server/ws.ts` | Per-connection identity, message dispatch, broadcast |
-| Host screen | `src/HostApp.tsx` | Shared display: room code/QR, now playing, reveal, leaderboard |
-| Player screen | `src/PlayerApp.tsx` | Join, submit songs, guess, see your own result |
 
 ## Concurrency model
 
@@ -70,7 +57,7 @@ already set and no-ops.
 
 ## Request & data flow
 
-1. **Host auth** — `/auth/login` → Spotify consent → `/callback` exchanges the PKCE code,
+1. **Host auth** (loopback only) — `/auth/login` → Spotify consent → `/callback` exchanges the PKCE code,
    checks the account is Premium, sets an `HttpOnly` cookie, redirects back to `/host`.
 2. **Room creation** — host's WS sends `host:createRoom`; `game.createRoom()` replaces
    the module's `room` wholesale and broadcasts the new `HostState`.
@@ -91,9 +78,9 @@ already set and no-ops.
 
 | I am adding… | It goes in… |
 | --- | --- |
-| A new WS message type | `shared/types.ts` (`ClientMsg`/`ServerMsg`), `server/ws.ts` (dispatch), `server/game.ts` (the actual transition) |
+| A new WS message type | `shared/types.ts` (`ClientMsg`/`ServerMsg`), `server/client-msg.ts` (shape check), `server/ws.ts` (dispatch), `server/game.ts` (the actual transition) |
 | A new Spotify API call the SERVER makes | `server/spotify.ts` only |
-| A new host-screen or player-screen UI piece | `src/HostApp.tsx` or `src/PlayerApp.tsx` — both are intentionally single-file, see [STACK.md](STACK.md) |
+| A new host-screen or player-screen UI piece | `src/HostApp.tsx` or `src/PlayerApp.tsx`, or `src/ui.tsx` when both use it |
 
 ## Integration points
 
@@ -101,22 +88,20 @@ already set and no-ops.
 | --- | --- | --- |
 | Spotify Web API + Web Playback SDK | Catalog search, playback control, in-browser audio | Host's own PKCE user token — no client secret exists in this project |
 | Spotify Web API, `top-tracks` mode only | A player's own top-tracks fetch, direct from their phone (`src/spotify-top-tracks.ts`) | That player's own PKCE user token, held only in their browser's memory — see [SECURITY.md](SECURITY.md) |
-| GitHub Pages | Publishes exactly one static file, `github-pages/callback.html` — the OAuth bounce page for a top-tracks player's own login. No server logic, nothing else about the game is here | Public, no auth — see [DECISIONS.md](DECISIONS.md) ADR-006 |
 
 ## Deployment topology
 
-There is no deployment target for the game itself. Song Snitch runs entirely on the
-host's own laptop for the length of one game night: `Start Song Snitch.bat` (or
-`npm start`) builds and serves on `0.0.0.0:5178`, phones join over the same WiFi. No TLS
-termination, no health-check platform — `/api/health` exists only for the launcher's
-own single-instance check.
+There is no deployment target for the game itself. Song Snitch runs on the host's own laptop
+for one game night. `Start Song Snitch.bat` builds and serves on `0.0.0.0:5178`, and phones join
+over the same WiFi; a bare `npm start` stays on `127.0.0.1` unless `BIND_LAN=1` is set. No TLS.
+`/api/health` is the standard health endpoint; the launcher does not use it.
 
-The one exception: `github-pages/callback.html` — a single static file with zero
-dependencies, published to **GitHub Pages** via `.github/workflows/pages.yml` (no build
-step at all, just an upload) whenever it changes. It exists only because Spotify
-requires an HTTPS redirect target for a top-tracks-mode player's own login, which a LAN
-address can never be. See [DECISIONS.md](DECISIONS.md) ADR-006 for why the rest of the
-client (both screens) was tried on GitHub Pages too and reverted.
+The one exception is the `github-pages/` folder, published to **GitHub Pages** by
+`.github/workflows/pages.yml` (an upload, no build step) whenever it changes: `callback.html`,
+the OAuth bounce page for a top-tracks player's own login (a LAN address can never be a
+`redirect_uri`), and a small `index.html`. It has no server logic and no role in manual mode.
+See [DECISIONS.md](DECISIONS.md) ADR-004 and ADR-006; ADR-006 also says why the two screens
+were tried on GitHub Pages and reverted.
 
 ## Not in the architecture (yet)
 

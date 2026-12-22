@@ -34,7 +34,9 @@ await app.register(fastifyCompress, {
   encodings: ['br', 'gzip'],
   brotliOptions: { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } },
 });
-await app.register(fastifyWebsocket);
+// The largest honest message is a phone's 50 auto-import candidates: about 15 KB, and 85 KB with long
+// titles in a non-Latin script. The ws default is 100 MB.
+await app.register(fastifyWebsocket, { options: { maxPayload: 256 * 1024 } });
 await registerRoutes(app);
 registerWs(app);
 
@@ -45,6 +47,7 @@ if (existsSync(distDir)) {
   await app.register(fastifyStatic, {
     root: distDir,
     prefix: '/',
+    dotfiles: 'ignore', // dist/.inputs (scripts/build-if-changed.mjs) is not for the LAN
     setHeaders(reply, path) {
       if (path.endsWith('index.html')) {
         reply.header('Cache-Control', 'no-cache');

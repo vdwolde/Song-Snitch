@@ -34,11 +34,12 @@ Each entry: the thing, and one clause on why it's intentional.
   the current room; a LAN party game's threat model doesn't call for more. See SECURITY.md.
 - **No HTTPS on the LAN** — the thing that would have required it (per-player Spotify
   login) was cut because Spotify rejects private-LAN redirect URIs; see ADR-002.
-- **No CSRF protection** — no cookie-authenticated endpoint mutates state.
+- **No CSRF token** — `SameSite=Lax` and the `Origin` check protect the cookie-gated `host:*` messages.
 - **The 4-character room code is guessable in principle** — the WiFi password is
   already the real access boundary for this product; see SECURITY.md's known gaps.
-- **`npm audit` flags vulnerabilities in dev-only transitive deps** (esbuild/Vite's dev
-  server) — dev-server-only, never reachable at runtime on a LAN-only tool.
+- **`npm audit --omit=dev` reports 5 moderate entries** through `shadcn` and `@fastify/static` — tracked in
+  PRODUCT.md's known gaps.
+- **The other accepted gaps** in SECURITY.md § Known accepted gaps.
 - **Only desktop multi-tab tested, not real phones** — tracked as an open gap in
   PRODUCT.md, not silently assumed to work.
 - **Two token systems in `src/styles.css`** — this app's own tokens plus a "shadcn bridge"

@@ -9,8 +9,8 @@ throughout, Fastify + WebSocket server, React client, npm.
 connects their own Spotify and their most-played songs are auto-submitted) → host
 starts → per round, the host plays a track while phones vote "who added this?" →
 reveal → final leaderboard. Everything runs on the host's own laptop; nothing is
-deployed anywhere except one static page unrelated to gameplay (a top-tracks player's
-Spotify login bounce, `github-pages/callback.html`) — see
+deployed anywhere except the static `github-pages/` folder (a top-tracks player's
+Spotify login bounce page and a small index page) — see
 [.claude/DECISIONS.md](.claude/DECISIONS.md) ADR-006.
 
 This file is always loaded (Claude Code reads it automatically from the project root).

@@ -3,6 +3,14 @@ setlocal enableextensions
 cd /d "%~dp0"
 title Song Snitch
 
+rem ------------------------------------------------------------
+rem  Values this file copies. Change the owner first, then here.
+rem    port 5178           server\config.ts
+rem    Node 22.12, 22012   package.json "engines"
+rem    build               package.json "build"; scripts\build-if-changed.mjs runs that Vite build
+rem    serve               package.json "serve", run as: node --import tsx server\index.ts
+rem ------------------------------------------------------------
+
 set "PORT=5178"
 set "URL=http://127.0.0.1:%PORT%"
 set "TOTAL=3"
@@ -51,7 +59,16 @@ rem ------------------------------------------------------------
 rem  Step 3: single instance check, build, serve
 rem ------------------------------------------------------------
 echo Step 3 of %TOTAL%: Starting Song Snitch...
-powershell -NoProfile -Command "try{ if((Invoke-WebRequest -UseBasicParsing '%URL%/api/health' -TimeoutSec 2).StatusCode -eq 200){exit 0} }catch{}; exit 1"
+rem  Who holds the port? Only this app answers /api/host/status with "authed": exit 0. Nothing listens: exit 1.
+rem  Anything else: exit 2. Windows lets this server start next to another program's loopback port without
+rem  an error, and the browser would then open that program.
+call node -e "fetch('%URL%/api/host/status',{signal:AbortSignal.timeout(2000)}).then(async r=>{process.exitCode='authed' in await r.json()?0:2}).catch(e=>{process.exitCode=e.cause?.code==='ECONNREFUSED'?1:2})"
+if errorlevel 2 (
+    echo.
+    echo Another program uses port %PORT%. Close it, then run this file again.
+    pause
+    exit /b 1
+)
 if not errorlevel 1 (
     echo Song Snitch is already running - opening the host screen.
     start "" "%URL%/host"
@@ -59,7 +76,7 @@ if not errorlevel 1 (
 )
 
 rem  node runs both tools itself: npm's .cmd files in node_modules\.bin break when the folder path has an "&".
-call node node_modules\vite\bin\vite.js build
+call node scripts\build-if-changed.mjs
 if errorlevel 1 goto :fail
 
 echo.
@@ -71,11 +88,12 @@ echo.
 set "OPEN_BROWSER=1"
 set "BIND_LAN=1"
 call node --import tsx server\index.ts
+if errorlevel 1 goto :fail
 
 exit /b 0
 
 :fail
 echo.
-echo Setup failed. See the error above.
+echo Song Snitch could not start, or it stopped with an error. See the error above.
 pause
 exit /b 1

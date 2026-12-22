@@ -1,0 +1,68 @@
+// Checks every message from a socket before it reaches the game: any device on the LAN can send anything.
+// Each message is rebuilt from its known fields only; a message that does not fit is dropped, a long title is cut.
+import { MAX_CANDIDATES, type ClientMsg, type PlayerColour, type TrackInfo } from '../shared/types';
+
+type Fields = Record<string, unknown>;
+
+const fields = (v: unknown): Fields => (typeof v === 'object' && v !== null ? (v as Fields) : {});
+
+function isText(v: unknown, max: number): v is string {
+  return typeof v === 'string' && v.length <= max;
+}
+
+function track(v: unknown): TrackInfo | null {
+  const { id, uri, name, artists, albumArt, durationMs } = fields(v);
+  if (!isText(id, 64) || !id || typeof name !== 'string' || !name || typeof artists !== 'string') return null;
+  if (!isText(uri, 100) || !/^spotify:track:\w+$/.test(uri)) return null;
+  if (albumArt !== null && !isText(albumArt, 1000)) return null;
+  // A day at most: past 2^31 ms the round timer would fire at once.
+  if (typeof durationMs !== 'number' || !(durationMs > 0 && durationMs <= 86_400_000)) return null;
+  return { id, uri, name: name.slice(0, 500), artists: artists.slice(0, 1000), albumArt, durationMs };
+}
+
+export function parseClientMsg(raw: string): ClientMsg | null {
+  let m: Fields;
+  try {
+    m = fields(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+  const { t } = m;
+  switch (t) {
+    case 'host:hello':
+    case 'host:start':
+    case 'host:skip':
+    case 'host:trackEnded':
+    case 'host:next':
+      return { t };
+    case 'host:createRoom': {
+      // game.createRoom turns any number into 1..5 and NaN into the default. An object would throw there.
+      const n = m.songsPerPlayer;
+      const songsPerPlayer = typeof n === 'object' && n !== null ? Number.NaN : Number(n);
+      return { t, songsPerPlayer, mode: m.mode === 'top-tracks' ? 'top-tracks' : 'manual' };
+    }
+    case 'host:deviceReady':
+      return isText(m.deviceId, 128) && m.deviceId ? { t, deviceId: m.deviceId } : null;
+    case 'player:join':
+      // game.joinRoom checks the code, name and colour, and answers a refusal.
+      return isText(m.code, 16) && isText(m.name, 100) && isText(m.colour, 16)
+        ? { t, code: m.code, name: m.name, colour: m.colour as PlayerColour }
+        : null;
+    case 'player:rejoin':
+      return isText(m.code, 16) && isText(m.token, 64) ? { t, code: m.code, token: m.token } : null;
+    case 'player:submit': {
+      const picked = track(m.track);
+      return picked && { t, track: picked };
+    }
+    case 'player:unsubmit':
+      return isText(m.trackId, 64) ? { t, trackId: m.trackId } : null;
+    case 'player:autoSubmit':
+      return Array.isArray(m.candidates)
+        ? { t, candidates: m.candidates.slice(0, MAX_CANDIDATES).map(track).filter((c) => c !== null) }
+        : null;
+    case 'player:vote':
+      return isText(m.guessId, 64) ? { t, guessId: m.guessId } : null;
+    default:
+      return null;
+  }
+}

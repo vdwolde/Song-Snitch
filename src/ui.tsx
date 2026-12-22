@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CircleAlert, Trophy } from 'lucide-react';
+import { CircleAlert, Trophy, X } from 'lucide-react';
 import type { PlayerView } from '../shared/types';
 
 /** The mark beside the app name (Brand Guide: never below 24 px). */
@@ -24,15 +24,29 @@ export function Swatch({ name }: { name: string }) {
   );
 }
 
-/** The final standings, best score first; the winner gets a trophy. Each row's colour comes from its `data-colour`, as for `Swatch`. */
+/** The reveal's answer line: who added the song. */
+export function AddedBy({ player }: { player?: PlayerView }) {
+  return (
+    <p className="reveal-answer">
+      Added by{' '}
+      <span className="reveal-who" data-colour={player?.colour}>
+        <Swatch name={player?.name ?? '?'} />{' '}
+        <strong>{player?.name}</strong>
+      </span>
+    </p>
+  );
+}
+
+/** The final standings, best score first; every top score wins (a tie is a tie). Each row's colour comes from its `data-colour`, as for `Swatch`. */
 export function Leaderboard({ players }: { players: PlayerView[] }) {
+  const top = Math.max(...players.map((p) => p.score));
   return (
     <ol className="leaderboard">
       {[...players]
         .sort((a, b) => b.score - a.score)
-        .map((p, i) => (
-          <li key={p.id} data-colour={p.colour} className={i === 0 ? 'winner' : undefined}>
-            {i === 0 && <Trophy className="trophy icon" aria-label="Winner" />}
+        .map((p) => (
+          <li key={p.id} data-colour={p.colour} className={p.score === top ? 'winner' : undefined}>
+            {p.score === top && <Trophy className="trophy icon" aria-label="Winner" />}
             <Swatch name={p.name} /> {p.name} <span className="num">{p.score}</span>
           </li>
         ))}
@@ -51,12 +65,17 @@ export function SkeletonRows({ count = 3 }: { count?: number }) {
   );
 }
 
-/** Danger status: icon plus words, never colour alone. Click to dismiss when `onDismiss` is given. */
+/** Danger status: icon plus words, never colour alone. A close button shows when `onDismiss` is given. */
 export function ErrorBanner({ children, onDismiss }: { children: ReactNode; onDismiss?: () => void }) {
   return (
-    <p className="error" role="alert" onClick={onDismiss}>
+    <p className="error" role="alert">
       <CircleAlert className="icon" aria-hidden="true" />
       <span>{children}</span>
+      {onDismiss && (
+        <button type="button" className="error-close" aria-label="Dismiss" onClick={onDismiss}>
+          <X className="icon" aria-hidden="true" />
+        </button>
+      )}
     </p>
   );
 }

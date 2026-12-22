@@ -4,7 +4,9 @@
    bridge" section of styles.css instead of taking the generic `mist` preset + Inter. Regenerate the imports/bindings
    below with `npx shadcn@latest apply --preset b7ClRmdZS --only theme`, then re-apply this
    file's edits (dropping the oklch :root/.dark blocks and the Inter import it writes). */
-@import "tailwindcss";
+/* Class names are read from src/ only: a word in a doc must not add CSS to the game. */
+@import "tailwindcss" source(none);
+@source "../src";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -44,5 +46,5 @@
 }
 
 :root {
-  --radius: 14px; /* matches this app's own --radius-card */
+  --radius: var(--radius-card);
 }

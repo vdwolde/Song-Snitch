@@ -18,34 +18,20 @@ Song Snitch turns songs the room already picked into the game itself.
 ## Target users
 
 - **The host** — one person, on a laptop, with a Spotify **Premium** account. Runs the
-  shared screen and is the only device that ever authenticates.
-- **Players** — up to 7 others, each on their own phone, on the same WiFi. No Spotify
-  account, no app install, no login of any kind — see Non-goals.
+  shared screen and plays the music.
+- **Players** — up to 8, each on their own phone, on the same WiFi. No app install, and in
+  manual mode no Spotify account or login of any kind.
 
 ## Core workflow
 
-1. Host opens the host screen on their laptop and connects Spotify (Premium required).
-2. Host creates a room, sets songs-per-player (default 3) and the mode — everyone picks
-   their own songs (**manual**, the default), or everyone's top tracks are auto-imported
-   (**top-tracks**, see below) — and shows the room code / QR.
-3. Each player joins on their phone, picks a name and colour. In manual mode, they
-   search for and submit that many songs. In top-tracks mode, they connect their own
-   Spotify and their most-played songs are submitted automatically.
-4. Host starts the game once every player has submitted enough songs.
-5. Each round: the host screen plays a track out loud; every phone shows every player's
-   name to guess "who added this?" The answer reveals once everyone's voted, the host
-   taps Skip, or the track finishes — whichever comes first.
-6. After the last round, everyone sees the final leaderboard; the top score wins.
-
-## Feature overview
-
-| Feature | Value |
-| --- | --- |
-| Server-side Spotify search, no player login (manual mode) | Every player contributes without needing their own Spotify account |
-| Auto-import each player's Spotify top tracks (top-tracks mode) | Skips hand-picking; picks a different set on repeat games (see [DECISIONS.md](DECISIONS.md) ADR-004) |
-| Shared host screen + phone controllers | No app install; plays like Kahoot/Jackbox |
-| Live scoring & reveal after every round | Keeps the room engaged between songs |
-| QR code + room code join | Removes "type an IP into eight phones" friction |
+1. The host connects Spotify (Premium) on the laptop and creates a room: songs per player
+   (default 3) and the mode, **manual** (default) or **top-tracks**.
+2. Players join by QR code or room code. They search for their songs, or in top-tracks mode
+   connect their own Spotify, which submits their most-played songs.
+3. The host starts when every player has enough songs.
+4. Each round plays one track; every phone guesses who added it. The answer shows when all have
+   voted, the host taps Skip or the track ends.
+5. The final leaderboard follows the last round; every top score wins.
 
 ## Goals
 
@@ -77,19 +63,16 @@ they are choices, not omissions.
 | Gap | Impact | Status |
 | --- | --- | --- |
 | Server restart loses all game state (room, scores, Spotify session) | Have to start over | Accepted — see ADR-001 |
-| Final Scores gives the trophy and border to one player when the top score is tied (`src/ui.tsx` `Leaderboard`) | The screen names one winner where "a tie is a tie" | Open — owner to decide |
-| A player's error banner stays through later phases until tapped (for example "Room not found" after a successful join) | The phone shows an error that no longer applies | Open — owner to decide |
-| An error banner can only be dismissed by click or tap, and shows no close control | Keyboard users cannot dismiss it | Open — owner to decide |
-| The player lobby's "Waiting on:" list also shows players who are done | The label names players nobody waits on | Open — owner to decide |
 | Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start Song Snitch.bat warns before serving; not otherwise mitigated |
 | AP/client isolation on some routers blocks phone-to-host LAN traffic entirely | Game unplayable on that network | Untested — verify a phone can reach `/api/health` days before a party, not at it |
-| `npm audit` reports vulnerabilities in dev-only transitive deps (esbuild/Vite's dev server) | None at runtime — dev-server only, LAN-only tool | Open, low priority |
-| Never verified end-to-end with real phones (only desktop multi-tab) | Phone-only failure modes (screen-lock WS drop, iOS Safari layout) unconfirmed | Open — see README's phone-test checklist |
+| `npm audit --omit=dev` reports 5 moderate entries (2026-12-22): `shadcn`, `ts-morph` and `@ts-morph/common` come in only through `shadcn`, `minimatch` through `shadcn` and `@fastify/static`, `glob` through `@fastify/static` | None seen at runtime: the server does not import `shadcn` (the build reads its CSS), and `@fastify/static` calls `glob` only with `wildcard: false`, which this app does not set | Open, waits for upgrades of those two packages |
+| Vite 8.3.5's dev server has a critical advisory (GHSA-p4f5-76q4-ffq7, `npm audit` without `--omit=dev`) | `npm run dev` only; the launcher never starts the dev server, and it listens on `127.0.0.1` unless `BIND_LAN=1` | Open — do not use `BIND_LAN=1 npm run dev` until Vite is upgraded |
+| Never verified end-to-end with real phones (only desktop multi-tab) | Phone-only failure modes (screen-lock WS drop, iOS Safari layout) unconfirmed | Open: play one round with two real phones |
 | Top-tracks mode's player login needs internet on that phone (GitHub Pages + Spotify itself) | "LAN-only party game" doesn't hold for that one login step specifically | Accepted for that step only — see ADR-004/ADR-006; manual mode and the rest of the game are unaffected and LAN-only |
 | Top-tracks mode's recently-used exclusion list (`localStorage`) is keyed to the phone's origin | A new DHCP lease for the host, or using `npm run dev` instead of `npm start`, silently resets a player's variety history with no error shown | Open, low priority |
 | Top-tracks mode's OAuth bounce page has not been tested against Chrome's Local Network Access prompt | May eventually gate the page's return navigation to the LAN | Untested |
 | Top-tracks mode's login round trip through iOS's "Open in Spotify?" interstitial is untested | If it returns the player in a new tab, they lose their `sessionStorage` identity | Untested |
-| Top-tracks mode has not been verified end-to-end with two real Spotify accounts | The core "different songs each repeat game" requirement is unconfirmed against real listening history | Open — needs two real phones + two real accounts, see ROADMAP.md if still present |
+| Top-tracks mode has not been verified end-to-end with two real Spotify accounts | The core "different songs each repeat game" requirement is unconfirmed against real listening history | Open: play one round with two real phones and two real accounts |
 
 ## Success metrics
 

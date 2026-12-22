@@ -46,9 +46,8 @@ function readLanAddress(): string {
 }
 
 export function primaryLanUrl(port: number): string {
-  const now = Date.now();
-  // now < readAt: the wall clock moved back, so the age is unknown — read again.
-  if (!lanAddress || now < lanAddress.readAt || now - lanAddress.readAt >= LAN_ADDRESS_TTL_MS) {
+  const now = performance.now(); // never moves back, unlike the wall clock
+  if (!lanAddress || now - lanAddress.readAt >= LAN_ADDRESS_TTL_MS) {
     lanAddress = { address: readLanAddress(), readAt: now };
   }
   return `http://${lanAddress.address}:${port}`;
@@ -59,7 +58,12 @@ export function parseCookie(header: string | undefined, name: string): string | 
   for (const part of header.split(';')) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === name) return decodeURIComponent(part.slice(idx + 1).trim());
+    if (part.slice(0, idx).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    } catch {
+      return undefined; // a lone "%": any device can send it, and a throw in the socket listener ends the server
+    }
   }
   return undefined;
 }

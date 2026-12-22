@@ -10,7 +10,7 @@ import {
   type TrackInfo,
 } from '../shared/types';
 import { useRoom } from './net';
-import { Brand, ErrorBanner, Leaderboard, SkeletonRows, Swatch } from './ui';
+import { AddedBy, Brand, ErrorBanner, Leaderboard, SkeletonRows, Swatch } from './ui';
 import { applyPhase } from './transition';
 import { completeImport, hasAuthReturn, rememberSubmitted, startImport } from './spotify-top-tracks';
 
@@ -22,6 +22,9 @@ interface StoredIdentity {
 // sessionStorage, not localStorage: it survives a reload (the reconnect case) but is
 // per-tab, which is what makes several browser tabs behave as independent players.
 const STORAGE_KEY = 'songsnitch-player';
+
+// The reveal's result line: icon and words per outcome.
+const RESULTS = { own: [Music, 'It was your song'], yes: [Check, 'You got it, +1'], no: [X, 'Not this time'] } as const;
 
 function loadIdentity(): StoredIdentity | null {
   try {
@@ -77,11 +80,14 @@ export function PlayerApp() {
       switch (msg.t) {
         case 'player:identity': {
           const next = { code: joinCode.toUpperCase(), token: msg.token };
+          setError(null);
           saveIdentity(next);
           setIdentity(next);
           break;
         }
         case 'player:state': {
+          // An error belongs to the phase it came in: a late vote's refusal arrives after the new state.
+          if (phaseRef.current !== null && phaseRef.current !== msg.phase) setError(null);
           applyPhase(phaseRef, msg.phase, () => {
             setState(msg);
             if (msg.phase !== 'reveal') setReveal(null);
@@ -188,6 +194,7 @@ export function PlayerApp() {
           onSubmit={(e) => {
             e.preventDefault();
             if (joining) return;
+            setError(null);
             setJoining(true);
             send({ t: 'player:join', code: joinCode.toUpperCase(), name: joinName, colour: joinColour });
           }}
@@ -233,7 +240,7 @@ export function PlayerApp() {
             Join
           </button>
         </form>
-        {error && <ErrorBanner>{error}</ErrorBanner>}
+        {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
         {stalled && <ErrorBanner>Can&apos;t reach the game — make sure you&apos;re on the host&apos;s WiFi.</ErrorBanner>}
       </main>
     );
@@ -260,6 +267,7 @@ export function PlayerApp() {
 
   const submitter = state.players.find((p) => p.id === reveal?.submitterId);
   const result = reveal?.submitterId === state.you.id ? 'own' : reveal?.correctPlayerIds.includes(state.you.id) ? 'yes' : 'no';
+  const [ResultIcon, resultText] = RESULTS[result];
 
   return (
     <main className="player" data-colour={state.you.colour}>
@@ -296,7 +304,7 @@ export function PlayerApp() {
             songs added
           </p>
 
-          {autoError && <ErrorBanner>{autoError}</ErrorBanner>}
+          {autoError && <ErrorBanner onDismiss={() => setAutoError(null)}>{autoError}</ErrorBanner>}
 
           {state.mode === 'top-tracks' && !songsComplete && !autoSubmitted && (
             <div className="top-tracks-import">
@@ -350,7 +358,7 @@ export function PlayerApp() {
               </ul>
             </div>
           )}
-          <p className="roster-heading">Waiting on:</p>
+          <p className="roster-heading">Songs added:</p>
           <ul className="roster">
             {state.players.map((p) => (
               <li key={p.id} data-colour={p.colour}>
@@ -409,27 +417,9 @@ export function PlayerApp() {
           <h2>{reveal.track.name}</h2>
           <p>{reveal.track.artists}</p>
           <div className="reveal-card" data-result={result}>
-            <p className="reveal-answer">
-              Added by{' '}
-              <span className="reveal-who" data-colour={submitter?.colour}>
-                <Swatch name={submitter?.name ?? '?'} />{' '}
-                <strong>{submitter?.name}</strong>
-              </span>
-            </p>
+            <AddedBy player={submitter} />
             <p className={`you-scored ${result}`}>
-              {result === 'own' ? (
-                <>
-                  <Music className="icon" aria-hidden="true" /> It was your song
-                </>
-              ) : result === 'yes' ? (
-                <>
-                  <Check className="icon" aria-hidden="true" /> You got it, +1
-                </>
-              ) : (
-                <>
-                  <X className="icon" aria-hidden="true" /> Not this time
-                </>
-              )}
+              <ResultIcon className="icon" aria-hidden="true" /> {resultText}
             </p>
           </div>
           <p className="your-score">Your score: <span className="num">{state.you.score}</span></p>

@@ -8,14 +8,14 @@ reality, not with aspiration. Rationale for trust-boundary choices belongs in
 
 LAN-only, semi-trusted: the realistic "attacker" is a curious or competitive player on
 the same home WiFi, not an internet adversary. The server binds `0.0.0.0` only when
-`Start Song Snitch.bat` sets `BIND_LAN=1`; a bare `npm run serve` stays loopback-only. The
+`BIND_LAN=1` is set: the launcher sets it, and so does the manual command in the README or a
+`.env` entry. A bare `npm run serve` or `npm start` stays loopback-only. The
 game itself — server, host screen, player screen — is never internet-exposed; there is
 no deployment target (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
-The one thing that IS on the public internet is `github-pages/callback.html` — a single
-static page with no server logic and no secret in it (a Spotify client id isn't secret
-under PKCE), whose only job is bouncing a top-tracks-mode player's phone back to the
-LAN after Spotify login (see [DECISIONS.md](DECISIONS.md) ADR-006). It changes nothing
+The one thing that IS on the public internet is the `github-pages/` folder (see
+[ARCHITECTURE.md](ARCHITECTURE.md#deployment-topology)): static files with no server logic and
+no secret in them (a Spotify client id isn't secret under PKCE). It changes nothing
 about the threat model above.
 
 ## Authentication & authorization
@@ -25,6 +25,13 @@ truth for "is this the host" is **two things together**, both required
 (`server/net.ts::isHostRequest`): an `HttpOnly; SameSite=Lax` `songsnitch_host` cookie
 set at `/callback`, **and** the request originating from `127.0.0.1`. Neither alone is
 trusted — a phone that somehow read the cookie still can't pass the loopback check.
+`/auth/login` and `/callback` answer 403 to any other source, so only the host's own PC can
+start or finish the host login.
+
+**Dev-mode exception:** under `npm run dev` with `BIND_LAN=1`, Vite proxies every request from
+`127.0.0.1`, so the server sees each phone as loopback. Then `/api/search` needs no player
+token, the login routes are open to phones, and the host cookie alone gates `host:*` and
+`/api/host/token`. Without `BIND_LAN=1`, Vite listens on `127.0.0.1` only.
 
 Players have no account of Song Snitch's own. A player's identity is a random
 32-hex-char token (`crypto.randomBytes(16)`), minted server-side at join and never
@@ -44,18 +51,19 @@ that message is sent.
 | --- | --- | --- |
 | Authentication | Spotify PKCE, host only | No client secret anywhere in this project — see Secrets below |
 | Authorization | `HttpOnly` cookie + loopback source | Gates every `host:*` WS message and `/api/host/token` |
-| CSRF | Not applicable | The only cookie-gated route is a side-effect-free `GET` |
+| CSRF | `SameSite=Lax` cookie + `Origin` check | `host:*` messages change state on a cookie-gated socket. The cookie stays off a cross-site socket, and the guard refuses a public `Origin`. The loopback check is no CSRF protection |
 | Rate limiting | None | Threat model doesn't call for it — see Known accepted gaps |
-| Input validation | Name/colour/track/vote validated server-side in `server/game.ts` | Client-side checks are a UX affordance only |
+| Input validation | Shape in `server/client-msg.ts`, rules in `server/game.ts` | Client-side checks are a UX affordance only |
 | Output escaping | React's default JSX escaping | No `dangerouslySetInnerHTML` anywhere in this project |
 | Transport | Plain HTTP over the LAN | Accepted — see Known accepted gaps |
-| Payload limit | 64 KB Fastify `bodyLimit` | Every route is `GET` + query params; nothing needs more |
+| Payload limit | 64 KiB Fastify `bodyLimit`, 256 KiB WebSocket `maxPayload` | Every route is `GET`; the largest honest message is 50 auto-import candidates (85 KB with long Japanese titles) |
 | PII in logs | None logged | Spotify tokens and player names never reach a `console.log` |
 
 ## Trust boundaries
 
-- **Browser → server:** every WS message is revalidated server-side in `game.ts`,
-  regardless of what the client claims (its own `phase`, its own `songsPerPlayer`, etc.).
+- **Browser → server:** every WS message is shape-checked in `client-msg.ts` and revalidated in
+  `game.ts`, regardless of what the client claims (its own `phase`, its own `songsPerPlayer`, etc.).
+  Track data (name, artists, art URL, duration) comes from the client; only type and length limits apply.
 - **Server → Spotify:** only the host's short-lived access token ever leaves the server
   process. `/api/host/token` and `/api/search`'s loopback path both require a loopback
   source; a phone gets a valid `/api/search` response only with a real player token for
@@ -97,15 +105,8 @@ that message is sent.
 
 ## Rules for agents
 
-- Enforce every gate **on the server**. A client-side check (a greyed-out colour swatch,
-  a disabled Start button) is a UX affordance, not a boundary.
-- Never spread a `Room`/`Player`/`Round` into a client-facing type — see Trust boundaries.
-- Never log a Spotify token or a player's name/score at more than a length/existence check.
-- Never build a Spotify API call from `server/` outside `server/spotify.ts`. A
-  browser-side Spotify call is permitted only where the token itself must live in the
-  browser — today that's `src/spotify-player.ts` (the Web Playback SDK) and
-  `src/spotify-top-tracks.ts` (a player's own top-tracks import, top-tracks mode only).
-  Don't add a third without a documented reason (see [DECISIONS.md](DECISIONS.md)).
+See [CLAUDE.md § Hard rules](../CLAUDE.md#hard-rules) and
+[§ Security must-knows](../CLAUDE.md#security-must-knows).
 
 ## Known accepted gaps
 
@@ -120,7 +121,16 @@ that message is sent.
 - **No rate limiting on `/api/search`.** It proxies the host's Spotify token, but is
   gated to loopback or a valid player token for the *current* room — a room only ever
   has as many valid tokens as players who joined it.
-- **No CSRF protection.** No cookie-authenticated endpoint mutates state.
+- **No CSRF token.** `SameSite=Lax` and the `Origin` check protect the `host:*` messages.
+- **`/api/search` needs no token from loopback.** Loopback is the host's own PC.
+- **Any private-LAN `Origin` is accepted**, also another port or device. The host cookie still goes
+  only with a same-site request, and a page on another port of the host PC needs a program there.
+- **No `Content-Security-Policy` header.** React escapes all input, and the one third-party script
+  is Spotify's SDK on the host screen.
+- **The album art URL may point to any host.** A player can make the screens load an image from a
+  server of their choice, which then sees their IP address. The players are a party of friends.
+- **The player token is in the `/api/search` URL.** The server logs no requests (`logger: false`),
+  and the token works only in the current room.
 - **The room code is 4 characters from a 24-character alphabet** (`ABCDEFGHJKLMNPQRSTUVWXYZ`,
   no `I`/`O`) — guessable in principle by someone else on the same WiFi during the
   room's lifetime. The WiFi password is already the real access boundary for a LAN

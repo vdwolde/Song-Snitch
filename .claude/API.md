@@ -7,8 +7,8 @@ add the row in the same change. For auth see [SECURITY.md](SECURITY.md).
 ## Response envelope
 
 No single envelope — this isn't a CRUD/REST-shaped app. Every HTTP route returns a small
-ad hoc JSON object (see the tables below); errors return `{ error: string }` with a
-non-2xx status. The real API is the WebSocket protocol: every message is
+ad hoc JSON object (see the tables below), except the two login routes, which redirect. Errors return
+`{ error: string }` with a non-2xx status; a failed login redirects to `/host?error=`. The real API is the WebSocket protocol: every message is
 `{ t: '<verb>', ... }`-tagged, and `ClientMsg`/`ServerMsg` in `shared/types.ts` are
 exhaustive discriminated unions on `t`.
 
@@ -35,10 +35,10 @@ player's own login. See [DECISIONS.md](DECISIONS.md) ADR-006.
 
 | Method | Path | Purpose | Auth |
 | --- | --- | --- | --- |
-| GET | `/api/health` | Liveness check; also the launcher's single-instance detector — don't change the response shape without updating `Start Song Snitch.bat` | None |
-| GET | `/auth/login` | Redirects to Spotify's consent screen (PKCE) | Self-limiting: the registered `redirect_uri` is fixed to `127.0.0.1`, so only a request that originated there can ever complete |
-| GET | `/callback` | Spotify's OAuth redirect target — exchanges the code, verifies Premium, sets the host cookie | Must match the `redirect_uri` used to start the flow, exactly |
-| GET | `/api/host/status` | `{ authed: boolean, user: string \| null }` | None |
+| GET | `/api/health` | `{ ok: true }` — liveness check for a hosting platform; the launcher does not use it | None |
+| GET | `/auth/login` | Redirects to Spotify's consent screen (PKCE) | Loopback source only (403 otherwise) |
+| GET | `/callback` | Spotify's OAuth redirect target — exchanges the code, verifies Premium, sets the host cookie | Loopback source only (403 otherwise); must match the `redirect_uri` that started the flow |
+| GET | `/api/host/status` | `{ authed: boolean, user: string \| null }` — `Start Song Snitch.bat` reads it to recognise a running instance: keep the `authed` key | None |
 | GET | `/api/host/token` | `{ accessToken: string }` — a short-lived Spotify token for the Web Playback SDK | Host cookie **and** loopback source, both required |
 | GET | `/api/search?q=&token=` | `{ tracks: TrackInfo[] }` — Spotify catalog search, run on the host's token | Loopback, **or** a valid player token for the current room |
 | GET | `/api/pkce` | `{ clientId, verifier, challenge }` — a fresh, stateless PKCE pair for a player's own Spotify login in `top-tracks` mode (see [DECISIONS.md](DECISIONS.md) ADR-004); the server never stores or uses this itself | None — a client id isn't a secret in PKCE, and this hands out no session or token |
@@ -48,6 +48,9 @@ player's own login. See [DECISIONS.md](DECISIONS.md) ADR-006.
 Full state snapshots, not deltas — see `server/ws.ts`. On open, a connection has no role
 until its first message; `host:*` messages are gated the same way as `/api/host/token`
 (host cookie + loopback), enforced per-connection in `server/ws.ts::handle`.
+
+`server/client-msg.ts` checks the shape of every message first. A message that does not fit gets no
+reply. A frame over 256 KiB closes that socket.
 
 ### Client → server (`ClientMsg`)
 
@@ -64,21 +67,15 @@ until its first message; `host:*` messages are gated the same way as `/api/host/
 | `player:rejoin` | player | `{ code, token }` | Reattaches an existing player identity (from `sessionStorage`) to this connection |
 | `player:submit` | player | `{ track }` | Lobby only; rejects past `songsPerPlayer` or a track already submitted room-wide |
 | `player:unsubmit` | player | `{ trackId }` | Lobby only, your own submissions only; rejected in `top-tracks` mode — there's nothing to remove an auto-import FOR |
-| `player:autoSubmit` | player | `{ candidates }` | `top-tracks` mode, lobby only — the player's own ordered Spotify top-tracks list (built client-side, see [DECISIONS.md](DECISIONS.md) ADR-004); the server takes the first `songsPerPlayer` that are playable in the host's market and not already submitted room-wide |
-| `player:vote` | player | `{ guessId }` | `playing` only; first vote wins; can't vote for yourself or your own track's submitter |
+| `player:autoSubmit` | player | `{ candidates }` | `top-tracks` mode, lobby only — the player's own ordered Spotify top-tracks list (built client-side, see [DECISIONS.md](DECISIONS.md) ADR-004); the server reads at most 50 of them and takes the first `songsPerPlayer` that are playable in the host's market and not already submitted room-wide |
+| `player:vote` | player | `{ guessId }` | `playing` only; first vote wins; the submitter can't vote; nobody can guess themselves |
 
 ### Server → client (`ServerMsg`)
 
 | `t` | Sent to | Notes |
 | --- | --- | --- |
-| `error` | The one socket that triggered it | `{ code, message }` — `code` is one of `bad-room \| name-taken \| colour-taken \| room-full \| game-in-progress \| not-host \| not-premium \| spotify \| submit-rejected`. `bad-room` means the client's identity/session itself is invalid (the client clears it and returns to the join screen); every other code — including `submit-rejected` — means only that one action failed and the client stays exactly as it was. |
+| `error` | The one socket that triggered it | `{ code, message }` — `code` is one of `bad-room \| action-rejected \| name-taken \| colour-taken \| room-full \| game-in-progress \| not-host \| not-premium \| spotify \| submit-rejected`. `bad-room` means there is no such room or player (the client clears its identity and returns to the join screen). `action-rejected` means the game refused a known player's or the host's action now, for example a vote that came too late. Every code except `bad-room` leaves the client as it was. |
 | `player:identity` | The joining socket only | `{ playerId, token }` — the only message that ever carries a player's token |
 | `host:state` | Every host connection | `HostState` — no `submitterId` field exists on this type, ever, by construction |
 | `player:state` | Each player, individually built | `PlayerState` — carries only that recipient's own submissions/vote |
 | `reveal` | Every connection, identical payload | `Reveal` — the **only** type on the wire that carries `submitterId` |
-
-## Health check
-
-`GET /api/health` → `{ "ok": true }`. `Start Song Snitch.bat` polls this exact shape to
-detect an already-running instance before starting a second one — don't change it
-without updating the launcher too.

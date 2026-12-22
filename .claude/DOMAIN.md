@@ -56,8 +56,9 @@ whole idempotency mechanism — see [ARCHITECTURE.md](ARCHITECTURE.md)'s concurr
 
 - **Score = 1 flat point per correct guess.** No speed bonus, no streaks — a deliberate
   v1 scope choice (`.claude/PRODUCT.md` non-goals).
+- At the end every player with the top score wins, also when that score is 0.
 - A player can't vote for their own submitted track (`server/game.ts::castVote`), and
-  isn't counted in `expectedVoters` for that round.
+  isn't counted in `expectedVoters` for that round. A player who voted and then lost the connection still is.
 - Colours and names must be unique within a room, case-insensitive for names
   (`server/game.ts::joinRoom`).
 - A room caps at 8 players — exactly `PLAYER_COLOURS.length`, by construction
@@ -69,6 +70,8 @@ whole idempotency mechanism — see [ARCHITECTURE.md](ARCHITECTURE.md)'s concurr
 
 All server-side, client checks are UX only (`.claude/SECURITY.md`):
 
+- Every client message is shape-checked first (`server/client-msg.ts`): a wrong type or a too long
+  string drops the message; a long song title or list of artists is cut. A top-tracks candidate list is cut at 50 (`MAX_CANDIDATES`).
 - Player name: trimmed, capped at 24 characters, required.
 - Search query (`server/routes.ts`): capped at 100 characters.
 - `songsPerPlayer`: clamped to 1–5 at room creation (`server/game.ts::createRoom`).

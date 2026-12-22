@@ -66,15 +66,16 @@ Several player colours sit in the amber/orange/yellow family, which is why the l
 
 | Role | Typeface | Fallback |
 | --- | --- | --- |
-| Brand title, headings, room code, the host question, counts (`.num`), tiles | Sora 700 (tabular figures, verified: the variable TTF carries `tnum`) | system-ui, sans-serif |
-| Body, buttons, inputs, all Spotify track and artist text, typed names in lists | DM Sans 400 to 700 (no `tnum` feature, so counts are set in Sora) | system-ui, sans-serif |
+| Brand title, headings and track headings, room code, the host question, counts (`.num`), tiles | Sora 700 (tabular figures, verified: the variable TTF carries `tnum`) | system-ui, sans-serif |
+| Body, buttons, inputs, artist text, track names and typed names in lists | DM Sans 400 to 700 (no `tnum` feature, so counts are set in Sora) | system-ui, sans-serif |
 
-Self-hosted from `src/brand/fonts/` (woff2, Vite hashes them into `dist/assets/`, so they get the immutable
-cache header); no CDN. `html` runs at 16 px (the guide's body-large size, never below 14 px); the `.host`
-screen sets 18.4 px. Past 1280 x 720 the host screen's root grows with the window (24 px at 1080p), so a TV
-stays readable; type-role tokens in px do not grow, so the host sizes its headings in rem. Large display type (`.host-question`, `.room-code`) is Sora 700 with the guide's negative
-tracking. Sora's glyph coverage is Latin and Latin Extended: Spotify text in other scripts falls back to the
-system font, which is acceptable because it only appears in list rows and one h2.
+Self-hosted from `src/brand/fonts/` (woff2, Vite hashes them into `dist/assets/`, so they get the immutable cache
+header); no CDN. `html` runs at 16 px (the guide's body-large size, never below 14 px); the `.host` screen sets 18.4
+px. Past 1280 x 720 the host screen's root grows with the window (24 px at 1080p), so a TV stays readable; type-role
+tokens in px do not grow, so the host sizes its headings in rem. Large display type is Sora 700: `.host-question`
+has negative tracking, `.room-code` is spaced out (0.1em) so it can be read aloud. Sora's glyph coverage is Latin
+and Latin Extended: Spotify text in other scripts falls back to the system font, which is acceptable because it only
+appears in list rows and track headings.
 
 ### Assets
 
@@ -83,45 +84,53 @@ The mark comes from `branding/icons/song-snitch/` (copied, never redrawn): `publ
 `public/icons/pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png`, wired in `index.html` and
 `public/manifest.webmanifest`. The mark sits at 40 px beside the title (`Brand` in `src/ui.tsx`); never below
 24 px. The launcher icon is `branding/launcher.ico`. The README banner, divider and footer are in `branding/readme/`.
-`github-pages/*.html` inline the guide's colours because that single file is published on its own.
+`github-pages/*.html` inline the guide's colours because they are published on their own.
 
 ### Writing
 
-UK English; Title Case for names and screen titles (Song Snitch, Final Scores); sentence case for buttons, labels and messages; buttons start with a verb ("Play next song",
-"Skip to next song", "Create room"); no exclamation marks; no bare "OK"; English only.
+UK English; Title Case for names and screen titles (Song Snitch, Final Scores); sentence case for buttons,
+labels and messages; no exclamation marks; no bare "OK"; English only. Short, plain, second person. Buttons
+start with a verb ("Play next song", "Skip to next song", "Create room"). A wrong guess is neutral ("Not this
+time"), never red; red is for errors, which say what happened and what to do ("Lost the connection, check
+you're still on the host's WiFi").
 
 ### Accessibility floor
 
-4.5:1 text and 3:1 rings and strokes by construction (tokens from the guide); a 2 px signal ring with a gap on
-every interactive element; targets 40 px (48 px for the primary action, 56 px for colour and guess buttons);
-body text 16 px; status never by colour alone; both modes checked.
+4.5:1 text and 3:1 rings and strokes by construction (tokens from the guide); `:focus-visible` is a 2 px
+signal ring with a gap, on every interactive element, because the host laptop is as likely to be driven by
+keyboard as touch. Targets are 40 px (48 px for the primary action, 56 px for colour and guess buttons), with
+`touch-action: manipulation`; the Add and Remove buttons in song lists are 32 px with a mouse and 44 px on
+touch, and the error banner's close button grows to 44 px on touch. Body text 16 px, and inputs never below it
+(iOS zooms on focus). Status never by colour alone. Fonts are `font-display: swap` with system-ui fallbacks.
+Both modes checked.
 
 ## Component philosophy
 
 Two hand-rolled screens, `src/HostApp.tsx` and `src/PlayerApp.tsx`, no component library. Each owns its local
-state; the server's next broadcast is the only source of truth. Three pieces repeat across both and live in
-`src/ui.tsx`: `Brand` (mark plus title), `Swatch` (colour tile with initial) and `ErrorBanner` (icon plus words).
+state; the server's next broadcast is the only source of truth. The shared pieces live in `src/ui.tsx`:
 
-## Components
-
-| Component | Where | Notes |
-| --- | --- | --- |
-| `Brand` | `src/ui.tsx` | Mark 40 px + `h1.brand-title` |
-| `Swatch` | `src/ui.tsx` | Reads `--player-colour` from the nearest `[data-colour]`; initial in dark ink |
-| `ErrorBanner` | `src/ui.tsx` | `role="alert"`, danger tokens, click to dismiss when `onDismiss` is given |
+| Component | Notes |
+| --- | --- |
+| `Brand` | Mark 40 px + `h1.brand-title` |
+| `Swatch` | Colour tile; reads `--player-colour` from the nearest `[data-colour]`; initial in dark ink |
+| `AddedBy` | The reveal's "who added it" line |
+| `Leaderboard` | Scores, best first; every top score gets the trophy and the border |
+| `SkeletonRows` | Placeholder rows for a list that loads; invisible for the first 300 ms |
+| `ErrorBanner` | `role="alert"`, danger tokens; a close button when `onDismiss` is given |
 
 ## Layout & spacing
 
 Spacing and radii come from the guide (`--space-*`, `--radius-control` 8, `--radius-card` 14, `--radius-pill`).
-`.host` is a centred 62.5rem column (1000 px at 16 px); big moments use `clamp()` so they scale down on a narrow laptop.
-`.player` is a 480 px column with `env(safe-area-inset-bottom)` padding. Elevation is by lightness and a 1 px
-edge, never a drop shadow. The backlight is on the root surface only (never on a card, never animated).
+`.host` is a centred 62.5rem column (1000 px at 16 px); big moments use `clamp()` so they scale down on a narrow
+laptop. `.player` is a 480 px column with `env(safe-area-inset-bottom)` padding. Elevation is by lightness and a 1
+px edge, never a drop shadow. The backlight is on the root surface only (never on a card, never animated).
 
 ## Motion
 
-One global `prefers-reduced-motion` rule, from `src/brand/vdwolde.css` (animation off, transitions reduced to
-a 120 ms opacity fade); do not add per-rule checks. Durations are the guide's tokens. Only entrances and
-presses move, plus the small pulsing dot on `.status-line.pulsing` for genuine waits.
+One global `prefers-reduced-motion` rule, from `src/brand/vdwolde.css` (animation off, transitions reduced to a 120
+ms opacity fade); do not add per-rule checks, except for view transitions, which that rule does not reach. Durations
+are the guide's tokens. Only entrances and presses move, plus the small pulsing dot on `.status-line.pulsing` for
+genuine waits.
 
 | Where | What | Why |
 | --- | --- | --- |
@@ -129,48 +138,23 @@ presses move, plus the small pulsing dot on `.status-line.pulsing` for genuine w
 | `.roster li`, `.leaderboard li` | Staggered rise-in on mount (0 to 280 ms delays, 200 ms) | Replays only when the list remounts (a new phase) |
 | `.card-enter`, `.reveal-card`, `.leaderboard li.winner` | Pop-in (scale 0.96 to 1, 300 ms, no overshoot) | Marks a phase change as a moment |
 
-## Voice
-
-Short, plain, second person. Buttons are verbs. A wrong guess is neutral ("Not this time"), never red; red is
-for errors, which say what happened and what to do ("Lost the connection, check you're still on the host's WiFi").
-
 ## Interaction rules
 
-- Every action (search, submit, vote) is a direct WS send or `fetch` with **no optimistic UI**: the next state
-  broadcast is what renders.
-- Errors are a dismissible `ErrorBanner`, never a browser `alert()`.
-- No skeletons: a pulsing status line is enough.
-- Round progress is a count ("3/7 voted"), never a per-player list (a submitter-identity leak; see ADR-003 and
-  [SECURITY.md](../.claude/SECURITY.md)).
+- Every action (search, submit, vote) is a direct WS send or `fetch`. Add, Remove and a vote show at once; the
+  next state broadcast confirms them, and an error message takes them back. Nothing else is predicted.
+- Errors are an `ErrorBanner`, never a browser `alert()`. A one-time error has a close button and is cleared at
+  the next phase; the "can't reach" banners have none.
+- A list that loads (search, top-tracks import) shows `SkeletonRows`; other waits a pulsing status line.
+- Round progress is a count ("3/7 voted"), never a per-player list of who voted or is ready (a submitter-identity
+  leak; see ADR-003 and [SECURITY.md](../.claude/SECURITY.md)).
 - The host's `.reveal-card` borders in the submitter's colour (safe, the reveal has happened); the player's uses
   `data-result="yes" | "no" | "own"` (green with a check, neutral with a cross, amber with a note) because the
   player cares whether they were right.
 - One primary button (`.primary`, signal fill) per view; every other button is secondary.
 
-## Accessibility
-
-- A player colour is never the only signal (initial, name, number, check).
-- Inputs are 16 px minimum (iOS zooms on focus below that).
-- Targets are at least 40 px, with `touch-action: manipulation`.
-- `:focus-visible` is a 2 px signal outline with an offset, globally; the host laptop is as likely to be driven by
-  keyboard as touch.
-- Fonts are `font-display: swap` with system-ui fallbacks.
-
-## Do's and don'ts
-
-| Do | Don't |
-| --- | --- |
-| Take every colour from a token | Hardcode a hex value in a `.tsx` file |
-| Put `Swatch` beside a name, set `data-colour` on the parent | Show a player colour with no letter or name |
-| Use `--signal-text` for coloured text | Use the vivid amber for text in Light Mode |
-| Put `--ink` text on vivid fills | Use white text on a signal or player fill |
-| Show a count for round progress | Show who has voted or is ready |
-| Let the server broadcast be the source of truth | Predict or update game state optimistically |
-| Add motion through the 120/200/300 ms tokens | Add a continuous loop or a second backlight |
-
 ## Extending this system
 
-Add a screen inside `HostApp.tsx` or `PlayerApp.tsx`; reuse `Brand`, `Swatch`, `ErrorBanner`; take colours from
+Add a screen inside `HostApp.tsx` or `PlayerApp.tsx`; reuse the shared pieces in `src/ui.tsx`; take colours from
 `src/brand/tokens.css` through `src/styles.css`; mark the one primary action with `className="primary"`. A new
 player colour needs a name in `shared/types.ts`, a `--c-*` alias and a `[data-colour]` rule (the test checks the
 rule), and the player cap follows automatically. Run `npm run typecheck && npm test && npm run build`, then look at
@@ -178,6 +162,8 @@ both modes (`prefers-color-scheme`) on the host and phone widths.
 
 ## Changelog
 
+- 2026-12-22 review fixes: close button on one-time error banners, every top score wins, the lobby heading is
+  "Songs added".
 - 2026-12-22 polish: long names and titles wrap on every screen (no sideways scroll), phone screens get spacing
   between blocks, the host screen grows on a TV, error banners keep clear of their neighbours, Loading and
   Connecting are centred on the host.

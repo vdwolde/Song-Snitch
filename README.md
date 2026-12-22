@@ -52,7 +52,7 @@ with a Spotify Premium account plays each submitted track out loud; everyone els
 from their own phone's browser — no app install, no Spotify account needed (unless the
 host turns on auto-import mode, see below) — and guesses who added the song that's
 playing. Runs entirely on the host's home WiFi for the length of one evening: no cloud,
-no server to deploy, no data that outlives the process (see
+no server to deploy, no server data that outlives the process (see
 [.claude/DECISIONS.md](.claude/DECISIONS.md) ADR-001).
 
 ### Key Capabilities
@@ -140,8 +140,11 @@ Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
 1. Checks Node.js is on `PATH` (22.12+).
 2. Installs dependencies on first run, after a failed install, or when `package.json` or
    `package-lock.json` changed.
-3. Builds the client, then starts the server bound to your LAN — printing both the
-   host's own URL and the URL phones should join. The first LAN connection may trigger
+3. Checks port 5178. If Song Snitch already runs, it opens the host screen. If another
+   program uses the port, it says so and stops.
+4. Builds the client, if a source or package file changed since the last build. Then it
+   starts the server bound to your LAN, and prints the host's own URL and the URL phones
+   should join. The first LAN connection may trigger
    a Windows Firewall prompt; choose **Private networks** and **Allow**, or phones won't
    connect.
 
@@ -149,7 +152,7 @@ Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
 > **Manual fallback** (no script): `npm install && npm run build`, then
 > `set BIND_LAN=1&& set OPEN_BROWSER=1&& npm run serve` (PowerShell:
 > `$env:BIND_LAN=1; $env:OPEN_BROWSER=1; npm run serve`). Omit `BIND_LAN` to stay
-> loopback-only, e.g. while developing alone.
+> loopback-only, e.g. while developing alone. `npm start` without it serves this PC only.
 
 ### Using the App
 
@@ -163,17 +166,18 @@ Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
 4. Once everyone's submitted enough, tap **Start game** on the host screen.
 5. Each round, the host plays a track while everyone guesses on their phone who added
    it. The host can tap **Skip to next song** at any time.
-6. After the last round, the final leaderboard shows the winner.
+6. After the last round, the final leaderboard shows the winner; players who share the top score all win.
 
 ### Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
 | `node` "is not recognized" | Prepend it to `PATH` for this shell — see the Development base's `CLAUDE.md` § Windows dev-machine hygiene |
+| "Another program uses port 5178" | Close that program, then run `Start Song Snitch.bat` again |
 | Phones can't reach the join URL | Check for a dismissed Windows Firewall prompt; also confirm the router doesn't have AP/client (guest network) isolation enabled — test this before the party, not at it |
 | Top-tracks mode's "Connect Spotify" doesn't work | That one step needs internet (it opens Spotify's own site, then a small GitHub Pages page bounces back) — a phone with WiFi but no mobile data, or a WiFi network with no internet uplink, can join and use manual mode but not this |
 | "Spotify Premium is required to host" | The Web Playback SDK needs a full Premium plan — Premium Mini/Lite aren't supported |
-| **Start game** stays disabled | Every player needs exactly `songsPerPlayer` submissions, and the host's Spotify playback device must finish connecting first |
+| **Start game** stays disabled | At least 2 players must have joined, every player needs exactly `songsPerPlayer` submissions, and the host's Spotify playback device must finish connecting |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -181,8 +185,7 @@ Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
 
 ## Project Workflow
 
-Default branch is **`main`** — see the Development base's
-[CLAUDE.md § Git](../../CLAUDE.md#git). Solo personal project: no PR review process,
+Default branch is **`main`**. Solo personal project: no PR review process,
 changes land directly.
 
 ```mermaid
@@ -197,7 +200,7 @@ gitGraph
 
 | Branch | Purpose | Auto-deploys to |
 | --- | --- | --- |
-| **`main`** | Stable code | GitHub Pages — one static file only, see [Deployment](#deployment); the game itself never deploys anywhere |
+| **`main`** | Stable code | GitHub Pages — the `github-pages/` folder only, see [Deployment](#deployment); the game itself never deploys anywhere |
 | **`feature/*`** | Larger changes, merged back into `main` | — |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -206,21 +209,14 @@ gitGraph
 
 ## Deployment
 
-There is no deployment target for the game itself — it only ever runs on the host's own
-laptop, for the length of one game night (see
-[.claude/DECISIONS.md](.claude/DECISIONS.md) ADR-001). The one exception is a single
-static file, `github-pages/callback.html`, published to **GitHub Pages**. It exists
-only because Spotify requires an HTTPS redirect target for a **top-tracks mode**
-player's own login, which a LAN address can never be — it has no server logic and plays
-no role in manual mode. Song Snitch was briefly built to serve the whole app from
-GitHub Pages too, and that was reverted — see [.claude/DECISIONS.md](.claude/DECISIONS.md)
-ADR-006 for why (short version: a page loaded over HTTPS can't open a plain WebSocket
-to a LAN address on every browser, and some — iOS notably — block it outright).
+The game itself has no deployment target: it runs only on the host's own laptop. The one
+exception is the Spotify login bounce page for top-tracks mode, see
+[.claude/DECISIONS.md](.claude/DECISIONS.md) ADR-006.
 
 | What | Where | Trigger |
 | --- | --- | --- |
-| `github-pages/callback.html` | GitHub Pages | `.github/workflows/pages.yml`, whenever that file changes |
-| Everything else (server, host screen, player screen) | The host's own laptop, always | `Start Song Snitch.bat` / `npm start` — never deployed anywhere |
+| The `github-pages/` folder (`callback.html`, `index.html`) | GitHub Pages | `.github/workflows/pages.yml`, when a file there changes |
+| Server, host screen, player screen | The host's own laptop | `Start Song Snitch.bat` — never deployed. `npm start` serves this PC only |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -228,11 +224,8 @@ to a LAN address on every browser, and some — iOS notably — block it outrigh
 
 ## Design Language & Brand
 
-Song Snitch follows the vdWolde Brand Guide v1.1: graphite surfaces, one signal colour (Amber `#F5A524`) at
-glow High, Sora and DM Sans self-hosted, Dark Mode by default and Light Mode following the system. Tokens and
-fonts are copied into `src/brand/` and used through `src/styles.css`; never hardcode a hex value in a
-component. The eight player colours are the guide's vivid set and always come with an initial or number. Full
-rules and the colour and type tables live in [branding/DESIGN.md](branding/DESIGN.md).
+Song Snitch follows the vdWolde Brand Guide v1.1 with the Amber signal colour; the rules, colours and
+type live in [branding/DESIGN.md](branding/DESIGN.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -244,8 +237,9 @@ rules and the colour and type tables live in [branding/DESIGN.md](branding/DESIG
 shared/               Wire contract shared between client and server, and the top-tracks picker
 server/               Fastify + WebSocket backend, Spotify integration, in-memory game state
 src/                  React client — host screen, player screen, shared styles
-github-pages/         The one file published to GitHub Pages — the Spotify OAuth bounce page
-.github/workflows/    CI (typecheck + build) and the GitHub Pages deploy
+scripts/              The launcher's build step
+github-pages/         Published to GitHub Pages — the Spotify OAuth bounce page and an index page
+.github/workflows/    CI (typecheck, test, build) and the GitHub Pages deploy
 .claude/              Agent-facing docs — architecture, security, decisions, and more
 ```
 

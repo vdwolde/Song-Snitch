@@ -21,12 +21,12 @@ the client build.
 | WebSocket transport | `@fastify/websocket` | `11.3.6` — runs inside Fastify's own lifecycle, so the origin guard covers the upgrade for free |
 | Room-join QR code | `qrcode` | `1.5.4` — the one real friction point in a LAN party game is typing an IP into eight phones |
 | UI | `react` / `react-dom` | `19.3.1` |
-| Dev server / build | `vite` + `@vitejs/plugin-react` | `8.3.5` / `6.1.2` |
+| Dev server / build | `vite` + `@vitejs/plugin-react` | `8.3.8` / `6.1.2` |
 | Run TypeScript directly | `tsx` | `4.23.15` |
 | Concurrent dev processes | `concurrently` | `10.0.6` |
 | Cross-platform env vars in scripts | `cross-env` | `10.1.0` |
 | Spotify Web Playback SDK types | `@types/spotify-web-playback-sdk` (dev) | `0.1.19` — the SDK is a global injected by a `<script>` tag; without this, `window.Spotify` is `any` at the riskiest boundary |
-| UI primitives (2026-09-22) | `tw-animate-css`, `shadcn` (imported by `src/shadcn.css`) | `1.4.0` / `4.23.0` — no `components/ui/*` is in use, so `@base-ui/react`, `class-variance-authority` and `cn` were removed 2026-11-20; `npx shadcn add` brings them back with the first component. Personal-dev-base-wide shadcn/ui adoption, root `Development Base/CLAUDE.md` § Web UI baseline; base=`base` (Base UI), never Radix. Bridged onto the vdWolde Brand Guide v1.1 tokens and Sora/DM Sans, not the generic preset — see `branding/DESIGN.md` |
+| UI primitives (2026-09-22) | `tw-animate-css`, `shadcn` (imported by `src/shadcn.css`) | `1.4.0` / `4.24.1` — no `components/ui/*` is in use, so `@base-ui/react`, `class-variance-authority` and `cn` were removed 2026-11-20; `npx shadcn add` brings them back with the first component. Personal-dev-base-wide shadcn/ui adoption, root `Development Base/CLAUDE.md` § Web UI baseline; base=`base` (Base UI), never Radix. Bridged onto the vdWolde Brand Guide v1.1 tokens and Sora/DM Sans, not the generic preset — see `branding/DESIGN.md` |
 | Styling (2026-09-22) | `tailwindcss`, `@tailwindcss/vite` | `4.3.3` / `4.3.3` — required by shadcn's generated components; isolated to `src/shadcn.css`, `src/styles.css` stays the one hand-written source of truth for this app's own colours |
 | Brand tokens and fonts (2026-11-07) | `src/brand/` — `tokens.css` and the recipe `vdwolde.css` (Brand Guide v1.1), Sora and DM Sans woff2 (SIL OFL) | Copied from the Development Base's `branding/`, not an npm dependency; self-hosted, no CDN. The Base is the source: refresh by copying, do not edit `tokens.css` |
 | Icons in the UI | `lucide-react` | Check, cross, trophy, music note and alert icons next to status words (status is never colour alone); already a dependency |
@@ -53,6 +53,7 @@ shared/
 server/
   config.ts       PORT — the one place the server reads it
   net.ts          LAN/loopback guard, cookie parsing, primaryLanUrl()
+  client-msg.ts   parseClientMsg(): the shape check of every WebSocket message
   spotify.ts      The only SERVER file that knows a Spotify URL — PKCE auth, search, play/pause, playableIds
   game.ts         The one Room; every state transition; hostState()/playerState() view builders
   ws.ts           /ws route: socket<->identity registry, message dispatch, broadcast
@@ -61,6 +62,11 @@ server/
   game.test.ts    node:test over the pure state transitions
   net.test.ts     node:test over the guard helpers and the onRequest hook (Fastify inject)
   top-tracks.test.ts  node:test over the picker in shared/top-tracks.ts
+  ws.test.ts      node:test over the message parser and the socket routing (fake sockets, no port)
+  routes.test.ts  node:test: the two login routes answer loopback only
+  leaderboard.test.ts  node:test: every top score wins (react-dom/server)
+  launcher.test.ts     node:test: the launcher's install rule and port check, and the build step
+  brand.test.ts   node:test: every player colour has a CSS rule
 src/
   main.tsx        The whole router (host vs. player) + the attribution footer
   HostApp.tsx     Shared-screen display — one file, all phases
@@ -69,14 +75,20 @@ src/
                   connecting keeps failing
   spotify-player.ts     Web Playback SDK singleton loader (host tab)
   spotify-top-tracks.ts A player's own Spotify PKCE login + top-tracks import (top-tracks mode only)
-  styles.css      All styling; the 8 player-colour tokens live here (see branding/DESIGN.md)
+  ui.tsx          Pieces both screens use (see branding/DESIGN.md)
+  transition.ts   Cross-fade between game phases (View Transitions API)
+  styles.css      The app's own layout and player-colour aliases
+  shadcn.css      Tailwind and shadcn layers; class names are read from src/ only
+  brand/          Brand Guide tokens, recipe and fonts, copied from the Development Base
+scripts/
+  build-if-changed.mjs  The launcher's build: runs Vite only when an input of dist/ changed
 github-pages/
   callback.html   The Spotify OAuth bounce page for a top-tracks player's own login —
                   deliberately NOT in Vite's public/ (an index.html there can clobber the
                   real build, see below); published standalone. See ADR-006.
   index.html      Tiny landing page for anyone who visits the bare Pages URL directly.
 .github/workflows/
-  ci.yml          typecheck + build on every push/PR
+  ci.yml          typecheck, test, build on every push/PR
   pages.yml       Publishes github-pages/ as-is (no build step) whenever it changes —
                   see .claude/DECISIONS.md ADR-006
 ```
@@ -126,8 +138,8 @@ export function playerState(playerId: string): PlayerState | null {
 // return { ...room, you };
 ```
 
-**Every server mutation returns a `Result`, never throws, for anything caused by client
-input:**
+**A server mutation that can refuse client input returns a `Result`, never throws** (join,
+rejoin, submit, unsubmit, auto-submit, start, vote). The others ignore a call that does not fit.
 
 ```ts
 type Result<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string };
@@ -140,7 +152,7 @@ anywhere else.
 ## Commands
 
 ```text
-npm run dev        # Vite on :5173 + Fastify on :5178, concurrently
+npm run dev        # Vite on 127.0.0.1:5173 (LAN with BIND_LAN=1) + Fastify on :5178, concurrently
 npm run build       # vite build -> dist/
 npm run serve       # tsx server/index.ts (serves the built dist/)
 npm start           # build then serve
@@ -163,47 +175,7 @@ asks for one in that turn (see root `Development Base/CLAUDE.md` § Briefing an 
 
 ## Coding principles in practice
 
-Concrete anti-pattern → fix examples of the four
-[coding principles](../CLAUDE.md#coding-principles). The overcomplicated versions below are
-not obviously wrong — they follow real design patterns. The problem is **timing**: they
-add complexity before it is needed.
-
-### 1. Think before coding — surface assumptions, don't invent them
-
-For "add a feature to export user data", don't silently decide scope, destination, format,
-and fields. List the open questions and propose the simplest concrete option first:
-*"Scope — all users or a filtered subset (privacy)? Delivery — browser download,
-background job, or an endpoint? Which fields (some are sensitive)? Simplest approach: a
-paginated JSON endpoint — is that what you want?"* Same for "make the search faster":
-name the interpretations (latency vs. throughput vs. perceived speed) and ask which one
-matters, rather than optimizing all three.
-
-### 2. Simplicity first — one function until the complexity is real
-
-"Add a function to calculate discount" is one multiply, not an abstract `DiscountStrategy`
-hierarchy with a config object and a calculator class. "Save user preferences" is one
-statement, not a `PreferenceManager` with caching, validation, merging, and notifications
-nobody asked for. Add caching when performance actually hurts; add validation when bad
-data actually appears.
-
-### 3. Surgical changes — change only the lines the task needs
-
-Fixing "empty emails crash the validator" means fixing *that*. Not, in the same diff:
-tightening unrelated email rules, adding a length check, rewriting comments, adding a
-docstring, swapping quote style, or adding type hints. When adding logging to a function,
-add the logging and match the file's existing style — don't reformat the body.
-
-### 4. Goal-driven execution — verifiable steps, reproduce before you fix
-
-Replace "I'll review and improve the code" with a plan whose steps each name a check:
-
-```text
-1. Failing test that pins the intended tie-break order  → verify: test fails for the right reason
-2. Fix with a stable, explicit sort key                 → verify: test passes
-3. Re-run the suite                                     → verify: no adjacent regression
-```
-
-### Anti-pattern summary
+Anti-patterns for the four [coding principles](../CLAUDE.md#coding-principles):
 
 | Principle | Anti-pattern | Fix |
 | --- | --- | --- |
@@ -211,7 +183,3 @@ Replace "I'll review and improve the code" with a plan whose steps each name a c
 | Simplicity first | Strategy pattern for one calculation | One function until complexity is real |
 | Surgical changes | Reformats quotes / adds type hints while fixing a bug | Change only the lines that fix the issue |
 | Goal-driven | "I'll review and improve the code" | "Failing test for X → make it pass → check no regression" |
-
-**Key insight:** good code solves today's problem simply, not tomorrow's problem
-prematurely. Simple versions are faster to write, easier to test, and can be refactored
-*when* the complexity is genuinely needed.

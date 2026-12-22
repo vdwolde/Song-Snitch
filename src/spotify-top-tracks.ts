@@ -3,7 +3,7 @@
 // .claude/DECISIONS.md ADR-006), then a top-tracks fetch turned into a ranked
 // submission list. The access token lives only in this module's memory — it is never
 // sent to the server, never stored — see .claude/SECURITY.md.
-import type { TrackInfo } from '../shared/types';
+import { MAX_CANDIDATES, type TrackInfo } from '../shared/types';
 import { buildPool, orderByWeightedRandom, toTrackInfo, type RankedTracks, type SpotifyTrackLike, type TimeRange } from '../shared/top-tracks';
 
 // Registered in the Spotify dashboard as a SECOND redirect_uri, alongside the host's
@@ -160,6 +160,6 @@ export async function completeImport(): Promise<{ candidates: TrackInfo[]; spoti
 
   const excludeIds = new Set(loadRecentlyUsed(me.id));
   const pool = buildPool(ranked, excludeIds);
-  const candidates = orderByWeightedRandom(pool, Math.random).slice(0, 50);
+  const candidates = orderByWeightedRandom(pool, Math.random).slice(0, MAX_CANDIDATES);
   return { candidates, spotifyUserId: me.id };
 }

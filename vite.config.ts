@@ -14,7 +14,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true, // phones on the LAN can reach the Vite dev server too
+    // Phones reach the dev server only with BIND_LAN=1, as with the game server. Not `false`: Vite would
+    // then listen on ::1 only, and the login redirect goes to 127.0.0.1.
+    host: process.env.BIND_LAN === '1' ? true : '127.0.0.1',
     open: '/host',
     proxy: {
       '/api': `http://127.0.0.1:${process.env.API_PORT ?? 5178}`,

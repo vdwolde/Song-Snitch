@@ -9,6 +9,17 @@ storage shape, an accepted trade-off, or anything you had to argue yourself out 
 
 ---
 
+## ADR-008 — The LAN address is kept for 5 seconds
+
+- **Decision:** `server/net.ts::primaryLanUrl` reads the network interfaces at most once per 5 s
+  (`LAN_ADDRESS_TTL_MS`), measured with `performance.now()` (owner, 2026-12-22).
+- **Context:** `os.networkInterfaces()` is a blocking OS call of about 6 to 10 ms on Windows, and
+  every state broadcast asks for the LAN URL. Node has no network-change event.
+- **Consequence:** a changed address shows on the first read after the 5 s.
+- **Rejected:** reading the interfaces on every broadcast (what the code did before).
+
+---
+
 ## ADR-007 — The repo is public, so GitHub Pages can publish the player login bounce page
 
 - **Decision:** `vdwolde/Song-Snitch` is public (2026-11-20), and GitHub Pages is enabled with

@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { DEFAULT_SONGS_PER_PLAYER, type ClientMsg, type HostState, type Reveal, type RoomMode, type ServerMsg } from '../shared/types';
 import { useRoom } from './net';
 import { initPlayer } from './spotify-player';
-import { Brand, ErrorBanner, Leaderboard, Swatch } from './ui';
+import { AddedBy, Brand, ErrorBanner, Leaderboard, Swatch } from './ui';
 import { applyPhase } from './transition';
 
 interface HostStatus {
@@ -26,6 +26,8 @@ export function HostApp() {
     switch (msg.t) {
       case 'host:state': {
         if (msg.code) setCreating(false); // the room exists: the create form is gone
+        // An error belongs to the phase it came in. The first state clears nothing: a failed login shows there.
+        if (phaseRef.current !== null && phaseRef.current !== msg.phase) setError(null);
         applyPhase(phaseRef, msg.phase, () => {
           setState(msg);
           if (msg.phase !== 'reveal') setReveal(null);
@@ -100,7 +102,7 @@ export function HostApp() {
         <a className="button primary" href="/auth/login">
           Connect Spotify
         </a>
-        {error && <ErrorBanner>{error}</ErrorBanner>}
+        {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
       </main>
     );
   }
@@ -146,6 +148,7 @@ export function HostApp() {
             className="primary"
             disabled={creating}
             onClick={() => {
+              setError(null);
               setCreating(true); // one room per click, however fast the clicking
               send({ t: 'host:createRoom', songsPerPlayer, mode });
             }}
@@ -224,13 +227,7 @@ export function HostApp() {
           <h2>{reveal.track.name}</h2>
           <p>{reveal.track.artists}</p>
           <div className="reveal-card" data-colour={submitter?.colour}>
-            <p className="reveal-answer">
-              Added by{' '}
-              <span className="reveal-who">
-                <Swatch name={submitter?.name ?? '?'} />{' '}
-                <strong>{submitter?.name}</strong>
-              </span>
-            </p>
+            <AddedBy player={submitter} />
           </div>
           <ul className="roster">
             {reveal.scores.map((s) => {

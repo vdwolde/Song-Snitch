@@ -16,6 +16,8 @@ export type PlayerColour = (typeof PLAYER_COLOURS)[number];
 // The colour set IS the player cap — see branding/DESIGN.md.
 export const MAX_PLAYERS = PLAYER_COLOURS.length;
 export const DEFAULT_SONGS_PER_PLAYER = 3;
+// The most auto-import candidates the server looks at (one Spotify /tracks call takes 50 ids).
+export const MAX_CANDIDATES = 50;
 
 export type Phase = 'lobby' | 'playing' | 'reveal' | 'finished';
 export type RoundEndReason = 'all-voted' | 'track-ended' | 'skipped';
@@ -109,8 +111,9 @@ export type ErrorCode =
   | 'not-host'
   | 'not-premium'
   | 'spotify'
-  // Something about THIS action was rejected but the player's identity/session is
-  // still fine — unlike 'bad-room', a client must never treat this as "log me out."
+  // The player's identity/session is still fine and only THIS action was refused — unlike
+  // 'bad-room' (no such room or player), a client must never treat these as "log me out."
+  | 'action-rejected'
   | 'submit-rejected';
 
 export type ClientMsg =

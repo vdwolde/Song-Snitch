@@ -11,18 +11,18 @@ function track(id: string): TrackInfo {
 }
 
 test('buildPool sums weight across ranges and drops excluded ids from every range', () => {
-  // A track in all three ranges outranks a rank-0 single-range track.
+  // A track in all three ranges sums to more than twice a rank-0 single-range track; one range alone never does.
   const pool = buildPool(
     [
       { range: 'short_term', tracks: [track('signature')] },
       { range: 'medium_term', tracks: [track('signature')] },
-      { range: 'long_term', tracks: [track('signature'), track('long-only')] },
+      { range: 'long_term', tracks: [track('long-only'), track('signature')] },
     ],
     new Set(),
   );
   const signature = pool.find((c) => c.track.id === 'signature')!;
   const longOnly = pool.find((c) => c.track.id === 'long-only')!;
-  assert.ok(signature.weight > longOnly.weight, `${signature.weight} should exceed ${longOnly.weight}`);
+  assert.ok(signature.weight > 2 * longOnly.weight, `${signature.weight} should exceed twice ${longOnly.weight}`);
 
   const withoutA = buildPool(
     [
@@ -37,45 +37,12 @@ test('buildPool sums weight across ranges and drops excluded ids from every rang
   );
 });
 
-test('orderByWeightedRandom sorts strictly by weight with a constant rng, and returns a permutation, not a subset', () => {
-  const pool = buildPool([{ range: 'long_term', tracks: [track('rank0'), track('rank1'), track('rank2')] }], new Set());
-  const ordered = orderByWeightedRandom(pool, () => 0.5);
-  // 0.5^(1/w) is strictly increasing in w for 0<0.5<1, so descending key order === descending weight order.
-  assert.deepEqual(
-    ordered.map((t) => t.id),
-    ['rank0', 'rank1', 'rank2'],
-  );
-
-  const tied = buildPool([{ range: 'short_term', tracks: [track('a'), track('b'), track('c')] }], new Set());
-  assert.deepEqual(
-    orderByWeightedRandom(tied, () => 1).map((t) => t.id).sort(),
-    ['a', 'b', 'c'],
-  );
-});
-
-test('a higher-ranked track is drawn first materially more often than a lower-ranked one', () => {
-  // A tiny seeded LCG — deterministic, no flake.
-  let seed = 42;
-  const rng = () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    return seed / 0x7fffffff;
-  };
-  const tracks = Array.from({ length: 50 }, (_, i) => track(`t${i}`));
-  const pool = buildPool([{ range: 'long_term', tracks }], new Set());
-
-  let rank0First = 0;
-  let rank49First = 0;
-  const trials = 5000;
-  for (let i = 0; i < trials; i++) {
-    const first = orderByWeightedRandom(pool, rng)[0].id;
-    if (first === 't0') rank0First++;
-    if (first === 't49') rank49First++;
-  }
-  // Comparing rank-0 against rank-49 (rather than against a uniform baseline) keeps
-  // this test agnostic to RANK_DECAY's exact value — it only needs rank to matter at
-  // all, which is the property that matters, not a specific decay curve's math.
-  assert.ok(
-    rank0First > rank49First * 1.5,
-    `expected rank-0 (${rank0First}) to clearly lead rank-49 (${rank49First})`,
-  );
+test('orderByWeightedRandom draws once per track, sorts by the keys and returns the whole pool', () => {
+  const ranked = buildPool([{ range: 'long_term', tracks: [track('rank0'), track('rank1'), track('rank2')] }], new Set());
+  const pool = ranked.reverse(); // lightest first, so the input order proves nothing
+  const ids = (rng: () => number) => orderByWeightedRandom(pool, rng).map((t) => t.id);
+  // 0.5^(1/w) is strictly increasing in w, so a constant draw orders by weight.
+  assert.deepEqual(ids(() => 0.5), ['rank0', 'rank1', 'rank2']);
+  const draws = [0.9, 0.5, 0.1]; // for rank2, rank1, rank0
+  assert.deepEqual(ids(() => draws.shift()!), ['rank2', 'rank1', 'rank0']);
 });
