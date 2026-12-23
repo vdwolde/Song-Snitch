@@ -89,6 +89,7 @@ test('the lobby: who may join, come back, add or drop a song, and start', () => 
     ['an unknown token', game.rejoinPlayer(code, 'unknown'), 'bad-room'],
     ['not everyone has their songs', game.startGame(), 'action-rejected'],
     ['a song somebody has', game.submitTrack(b.playerId, track('a1')), 'submit-rejected'],
+    ['the same song under another id', game.submitTrack(b.playerId, { ...track('a1'), id: 'a9' }), 'submit-rejected'],
     ['an unknown player adds', game.submitTrack('ghost', track('x')), 'bad-room'],
     ['an unknown player drops', game.unsubmitTrack('ghost', 'x'), 'bad-room'],
     ['a second song', game.submitTrack(a.playerId, track('a2')), 'ok'],
@@ -113,6 +114,10 @@ test('the lobby: who may join, come back, add or drop a song, and start', () => 
   assert.equal(colours.length, MAX_PLAYERS);
   colours.forEach((colour, i) => join(full, `P${i}`, colour));
   assertCodes([['a full room', game.joinRoom(full, 'Overflow', 'pink'), 'room-full']]);
+
+  const solo = join(freshRoom(), 'Solo', 'pink');
+  game.submitTrack(solo.playerId, track('s1'));
+  assertCodes([['one player with all songs cannot start', game.startGame(), 'action-rejected']]);
 });
 
 test('top-tracks mode: the candidates from the phone fill the songs and cannot be dropped by hand', async () => {
@@ -126,12 +131,14 @@ test('top-tracks mode: the candidates from the phone fill the songs and cannot b
   game.getRoom()!.players.get(b.playerId)!.submissions.push(track('shared'));
   // No Spotify session in tests, so playableIds throws 'not-authed' and autoSubmit fails open: every
   // candidate counts as playable. The room-wide duplicate scan still leaves out 'shared'.
-  assertCodes([['a short pool', await game.autoSubmit(a.playerId, [track('shared'), track('only-one')]), 'submit-rejected']]);
+  const pool = [track('shared'), { ...track('shared'), id: 'other' }, track('only-one'), track('only-one')];
+  // A song somebody has, also under another id, does not count, and one that comes twice counts once.
+  assertCodes([['a short pool: a taken song or one twice in the list is added again', await game.autoSubmit(a.playerId, pool), 'submit-rejected']]);
   assert.equal(songs(), 1);
   assertCodes([['no dropping by hand', game.unsubmitTrack(a.playerId, 'only-one'), 'submit-rejected']]);
   assert.equal(songs(), 1);
-  assertCodes([['fills the rest', await game.autoSubmit(a.playerId, [track('second')]), 'ok']]);
-  assert.equal(songs(), 2);
+  assertCodes([['fills the rest', await game.autoSubmit(a.playerId, [track('second'), track('third')]), 'ok']]);
+  assert.equal(songs(), 2, 'more than the missing number of songs is added');
 
   assertCodes([
     ['an unknown player', await game.autoSubmit('ghost', []), 'bad-room'],
@@ -160,6 +167,7 @@ test('a round: who may vote, what stays hidden until the reveal, and the score',
     assert.equal('submitterId' in s, false);
     assert.deepEqual(Object.keys(s.round!.track).sort(), ['albumArt', 'artists', 'name']);
     assert.equal(s.round!.isYours, playerId === submitterId);
+    assert.deepEqual(Object.keys(s.you).sort(), ['colour', 'id', 'name', 'score'], 'you carries more, such as the token or a song uri');
     assert.equal(s.players.length, 3);
     assert.deepEqual(Object.keys(s.players[0]).sort(), ['colour', 'connected', 'id', 'name', 'score', 'submittedCount']);
   }
@@ -215,6 +223,9 @@ test('the round ends on the last missing vote, in either order, or when that vot
   assert.equal(game.getRoom()!.phase, 'playing'); // voterB has not voted yet
   game.setPlayerConnected(voterB, false);
   assert.equal(game.getRoom()!.phase, 'reveal');
+
+  for (const id of startedGame(3).voters) game.setPlayerConnected(id, false);
+  assert.equal(game.getRoom()!.phase, 'playing', 'the round ends without a vote when every voter drops off');
 });
 
 test('round flow: trackEnded waits for playback, endRound runs once, nextRound only leaves a reveal', (t) => {

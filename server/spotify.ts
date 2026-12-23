@@ -36,6 +36,7 @@ let hostUser: string | null = null;
 let hostCountry: string | null = null; // the host's Spotify market, for playability checks
 let hostSessionToken: string | null = null; // the songsnitch_host cookie value
 let pending: PendingAuth | null = null;
+let refreshing: Promise<void> | null = null; // the one token refresh in flight
 
 function base64url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -93,18 +94,16 @@ export async function handleCallback(
   const res = await postToken(body);
   if (!res.ok) return { ok: false, message: `Spotify login failed (${res.status})` };
   const data = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
-  token = { access: data.access_token, refresh: data.refresh_token, expiresAt: Date.now() + data.expires_in * 1000 };
+  const next = { access: data.access_token, refresh: data.refresh_token, expiresAt: Date.now() + data.expires_in * 1000 };
 
-  const me = await spotifyFetch('/me');
-  if (!me.ok) {
-    token = null;
-    return { ok: false, message: 'Could not read the Spotify profile.' };
-  }
+  // The new token replaces the old one only after these checks: a second login that fails leaves the first one.
+  const me = await fetch(`${API_BASE}/me`, { headers: { Authorization: `Bearer ${next.access}` } });
+  if (!me.ok) return { ok: false, message: 'Could not read the Spotify profile.' };
   const profile = (await me.json()) as { display_name: string | null; product: string; country: string };
   if (profile.product !== 'premium') {
-    token = null;
     return { ok: false, message: 'Spotify Premium is required to host — this account is not Premium.' };
   }
+  token = next;
   hostUser = profile.display_name ?? 'Host';
   hostCountry = profile.country ?? null;
   hostSessionToken = base64url(randomBytes(16));
@@ -130,7 +129,15 @@ export function isAuthed(): boolean {
   return token !== null;
 }
 
-async function refresh(): Promise<void> {
+// All callers share one request: Spotify rotates the refresh token, so a second request with the same one is refused.
+function refresh(): Promise<void> {
+  refreshing ??= requestRefresh().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function requestRefresh(): Promise<void> {
   if (!token) throw new Error('not-authed');
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
@@ -139,7 +146,8 @@ async function refresh(): Promise<void> {
   });
   const res = await postToken(body);
   if (!res.ok) {
-    token = null;
+    // Only a refusal ends the login. After "too many requests", a 5xx or a failed fetch the next call tries again.
+    if (res.status < 500 && res.status !== 429) token = null;
     throw new Error(`Spotify token refresh failed (${res.status})`);
   }
   const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number };

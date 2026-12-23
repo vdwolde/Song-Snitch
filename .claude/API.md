@@ -63,7 +63,7 @@ reply. A frame over 256 KiB closes that socket.
 | `host:skip` | host | — | Ends the current round with reason `skipped` |
 | `host:trackEnded` | host | — | Reported by the SDK; debounced against the spurious post-`play()` signal |
 | `host:next` | host | — | Advances out of `reveal`, or to `finished` after the last round |
-| `player:join` | player | `{ code, name, colour }` | Validates uniqueness/capacity; on success, claims this connection as that player |
+| `player:join` | player | `{ code, name, colour }` | Validates uniqueness/capacity; on success, claims this connection as that player. A connection that already is a player of this room gets `action-rejected`, also on `player:rejoin` |
 | `player:rejoin` | player | `{ code, token }` | Reattaches an existing player identity (from `sessionStorage`) to this connection |
 | `player:submit` | player | `{ track }` | Lobby only; rejects past `songsPerPlayer` or a track already submitted room-wide |
 | `player:unsubmit` | player | `{ trackId }` | Lobby only, your own submissions only; rejected in `top-tracks` mode — there's nothing to remove an auto-import FOR |

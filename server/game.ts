@@ -246,8 +246,9 @@ export function submitTrack(playerId: string, track: TrackInfo): Result<void> {
   if (!room || !p) return err('bad-room', 'Unknown player');
   if (room.phase !== 'lobby') return err('action-rejected', 'Submissions are closed');
   if (p.submissions.length >= room.songsPerPlayer) return err('submit-rejected', "You've submitted enough songs");
+  // By uri, which is what plays: the id is only what a phone says it is.
   for (const other of room.players.values()) {
-    if (other.submissions.some((t) => t.id === track.id)) {
+    if (other.submissions.some((t) => t.uri === track.uri)) {
       return err('submit-rejected', 'Someone already submitted that song');
     }
   }
@@ -303,16 +304,16 @@ export async function autoSubmit(playerId: string, candidates: TrackInfo[]): Pro
   const stillP = room.players.get(playerId);
   if (!stillP) return err('bad-room', 'Unknown player');
 
-  const takenIds = new Set<string>();
-  for (const other of room.players.values()) for (const t of other.submissions) takenIds.add(t.id);
+  const takenUris = new Set<string>();
+  for (const other of room.players.values()) for (const t of other.submissions) takenUris.add(t.uri);
 
   const remaining = room.songsPerPlayer - stillP.submissions.length;
   let added = 0;
   for (const track of capped) {
     if (added >= remaining) break;
-    if (!playable.has(track.id) || takenIds.has(track.id)) continue;
+    if (!playable.has(track.id) || takenUris.has(track.uri)) continue;
     stillP.submissions.push(track);
-    takenIds.add(track.id);
+    takenUris.add(track.uri);
     added++;
   }
   notifyState?.();

@@ -91,19 +91,19 @@
       state = null;
     }
     var target = state && typeof state.r === 'string' ? state.r : null;
-    var targetHost = null;
+    var address = null;
     if (target) {
       try {
-        targetHost = new URL(target).host;
+        address = new URL(target);
       } catch (e) {
-        targetHost = null;
+        address = null;
       }
     }
-    if (!target || !targetHost || !isPrivateOrLoopback(targetHost)) {
+    // Only http(s): `javascript://localhost/...` has a private host too, and would run as the button's link.
+    if (!address || (address.protocol !== 'http:' && address.protocol !== 'https:') || !isPrivateOrLoopback(address.host)) {
       fail('This link did not come from a Song Snitch game on your network.');
     } else {
-      var base = target.endsWith('/') ? target.slice(0, -1) : target;
-      var dest = base + '/#code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(rawState);
+      var dest = address.origin + '/#code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(rawState);
       var link = document.createElement('a');
       link.className = 'button';
       link.href = dest;

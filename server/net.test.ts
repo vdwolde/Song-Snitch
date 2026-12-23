@@ -4,10 +4,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import os from 'node:os';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import Fastify from 'fastify';
+import * as game from './game';
 import { hostCookieHeader, isLoopback, isPrivateHost, parseCookie, primaryLanUrl, registerGuard } from './net';
 import { registerRoutes } from './routes';
 
@@ -32,6 +35,39 @@ test('the host cookie is found and decoded by parseCookie, and set HttpOnly, Sam
   assert.equal(parseCookie('songsnitch_host=%', 'songsnitch_host'), undefined);
   assert.equal(parseCookie('ax; a=1', 'a'), '1');
   assert.equal(hostCookieHeader('tok'), 'songsnitch_host=tok; HttpOnly; SameSite=Lax; Path=/');
+});
+
+// The public bounce page runs its own script here, with a stand-in for the page: what does its button link to?
+const PAGE = readFileSync(new URL('../github-pages/callback.html', import.meta.url), 'utf8');
+function bounceLink(r: unknown): string | undefined {
+  let link: { href?: string } = {};
+  const box = { innerHTML: '', querySelector: () => ({}), appendChild: (a: typeof link) => (link = a) };
+  const search = `?${new URLSearchParams({ code: 'c d', state: JSON.stringify({ r }) })}`;
+  const page = { location: { search }, document: { getElementById: () => box, createElement: () => ({}) }, URL, URLSearchParams };
+  runInNewContext(PAGE.match(/<script>([\s\S]*)<\/script>/)![1], page);
+  return link.href;
+}
+
+test('the public bounce page links only to an http(s) address on the local network', () => {
+  const rows: [unknown, string?][] = [
+    ['javascript://localhost/%0Aalert(1)//'], // has a private host too
+    ['javascript://192.168.1.5/%0Aalert(1)//'],
+    ['http://192.168.1.5:5178', 'http://192.168.1.5:5178'],
+    ['http://192.168.1.5:5178/', 'http://192.168.1.5:5178'],
+    ['https://10.0.0.2', 'https://10.0.0.2'],
+    ['http://localhost:5173', 'http://localhost:5173'],
+    ['HTTP://192.168.1.5:5178/a?b#c', 'http://192.168.1.5:5178'], // built from the parsed address
+    ['data://localhost/,x'],
+    ['ftp://192.168.1.5'],
+    ['http://example.com'],
+    ['http://192.168.1.5@example.com'],
+    ['not an address'],
+    [5],
+  ];
+  for (const [r, to] of rows) {
+    const expected = to && `${to}/#code=c%20d&state=${encodeURIComponent(JSON.stringify({ r }))}`;
+    assert.equal(bounceLink(r), expected, String(r));
+  }
 });
 
 const app = Fastify();
@@ -74,6 +110,11 @@ test('only this PC can start or finish the host login, and nobody gets the host 
   const headers = { cookie: 'songsnitch_host=wrong' };
   assert.equal((await login.inject({ url: '/api/host/token', headers, remoteAddress: '127.0.0.1' })).statusCode, 403, 'the host token without the host session');
   assert.equal((await login.inject({ url: '/api/search?q=x&token=wrong', remoteAddress: '192.168.1.20' })).statusCode, 403, 'a search from a phone that is no player');
+  game.createRoom(1);
+  const player = game.joinRoom(game.getRoom()!.code, 'Ann', 'pink');
+  assert.ok(player.ok);
+  const search = await login.inject({ url: `/api/search?q=x&token=${player.value.token}`, remoteAddress: '192.168.1.20' });
+  assert.equal(search.statusCode, 502, 'a player may search: past the gate, and there is no Spotify login here');
 });
 
 // primaryLanUrl keeps the address for 5 s: one OS call per window, a fresh read once it has passed.

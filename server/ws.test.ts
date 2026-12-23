@@ -29,7 +29,10 @@ function connect(ip = '127.0.0.1', headers: { cookie?: string } = {}) {
   const socket = {
     readyState: 1,
     send: (data: string) => void got.push(JSON.parse(data)),
-    close: () => {},
+    close: () => {
+      socket.readyState = 3;
+      on.close(Buffer.alloc(0)); // as a ws.WebSocket does, only later
+    },
     on: (event: string, cb: (data: Buffer) => void) => (on[event] = cb),
   };
   route(socket, { ip, headers } as FastifyRequest);
@@ -126,6 +129,37 @@ test('the /ws route: own state and errors per socket, host actions need this PC 
   assert.deepEqual(reveals, Array(open.length).fill(reveals[0]));
   assert.ok(reveals[0].includes(game.getRoom()!.lastReveal!.submitterId));
   assert.deepEqual(gone.got, []);
+  assert.deepEqual(open.map((c) => c.got.filter((m) => m.t === 'player:identity').length), [0, 1, 1, 0], 'a token reaches another socket');
+
+  // During a reveal the host and a phone come back. The phone's old socket is closed and counts no longer.
+  const { playerId, token } = ann.last('player:identity')!;
+  const connected = () => game.getRoom()!.players.get(playerId)!.connected;
+  const back = connect('192.168.1.21');
+  back.send({ t: 'player:rejoin', code, token });
+  host.send({ t: 'host:hello' });
+  assert.deepEqual([back.last('reveal'), host.got.filter((m) => m.t === 'reveal').length], [ann.last('reveal'), 2], 'no reveal on return');
+  assert.deepEqual([ann.socket.readyState, connected()], [3, true], 'the old socket stays open, or its close counts');
+  const replies = ann.got.length;
+  ann.send({ t: 'player:vote', guessId: playerId });
+  assert.equal(ann.got.length, replies, 'the old socket is still that player');
+  back.socket.close();
+  assert.equal(connected(), false, 'a closed socket leaves its player connected');
+
+  // One socket, one player: else the first one stays "connected" with no socket.
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
+  const [dee, eve] = [connect('192.168.1.25'), connect('192.168.1.26')];
+  dee.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Dee', colour: 'pink' });
+  eve.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Eve', colour: 'amber' });
+  const names = () => [...game.getRoom()!.players.values()].map((p) => p.name);
+  dee.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Twin', colour: 'lime' });
+  assert.deepEqual([names(), dee.last('error')?.code], [['Dee', 'Eve'], 'action-rejected'], 'one socket joins twice');
+  dee.send({ t: 'player:rejoin', code: game.getRoom()!.code, token: eve.last('player:identity')!.token });
+  dee.socket.close();
+  assert.deepEqual([...game.getRoom()!.players.values()].map((p) => p.connected), [false, true], 'one socket takes a second player');
+  // A phone of a replaced room signs out and joins again on the same socket, also with another name.
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
+  eve.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Fay', colour: 'amber' });
+  assert.deepEqual(names(), ['Fay'], 'a phone of a replaced room cannot join');
 
   host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'top-tracks' });
   const cy = connect('192.168.1.24');

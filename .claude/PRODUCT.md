@@ -63,6 +63,7 @@ they are choices, not omissions.
 | Gap | Impact | Status |
 | --- | --- | --- |
 | Server restart loses all game state (room, scores, Spotify session) | Have to start over | Accepted — see ADR-001 |
+| A player who leaves before adding every song stays in the room | Start is refused until the server restarts: no screen can remove a player or make a new room | Open, needs an owner decision (2026-12-23) |
 | Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start Song Snitch.bat warns before serving; not otherwise mitigated |
 | AP/client isolation on some routers blocks phone-to-host LAN traffic entirely | Game unplayable on that network | Untested — verify a phone can reach `/api/health` days before a party, not at it |
 | `npm audit --omit=dev` reports 5 moderate entries (2026-12-22): `shadcn`, `ts-morph` and `@ts-morph/common` come in only through `shadcn`, `minimatch` through `shadcn` and `@fastify/static`, `glob` through `@fastify/static` | None seen at runtime: the server does not import `shadcn` (the build reads its CSS), and `@fastify/static` calls `glob` only with `wildcard: false`, which this app does not set | Open, waits for upgrades of those two packages |

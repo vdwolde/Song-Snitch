@@ -90,6 +90,13 @@ function handle(conn: Conn, msg: ClientMsg): void {
     conn.role = 'host';
   }
 
+  // One socket, one player: a second join or rejoin would leave the first one "connected" with no socket. A player
+  // of a replaced room is gone, so that phone can join again.
+  if ((msg.t === 'player:join' || msg.t === 'player:rejoin') && conn.playerId && game.playerState(conn.playerId)) {
+    sendError(conn.socket, 'action-rejected', 'You are already in this game');
+    return;
+  }
+
   switch (msg.t) {
     case 'host:hello': {
       send(conn.socket, { t: 'host:state', ...game.hostState() });
