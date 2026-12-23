@@ -224,7 +224,7 @@ exception is the Spotify login bounce page for top-tracks mode, see
 
 ## Design Language & Brand
 
-Song Snitch follows the vdWolde Brand Guide v1.1 with the Amber signal colour; the rules, colours and
+Song Snitch follows the vdWolde Brand Guide v1.2 with the Amber signal colour; the rules, colours and
 type live in [branding/DESIGN.md](branding/DESIGN.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

@@ -6,7 +6,7 @@ this page points to them. Keep it up to date when such a file is added, moved or
 ## Instructions
 
 - [DESIGN.md](DESIGN.md): what this project does with the design system
-- Brand Guide v1.1: `branding/` in the Development Base owns every colour, size and rule
+- Brand Guide v1.2: `branding/` in the Development Base owns every colour, size and rule
 
 ## README images
 
