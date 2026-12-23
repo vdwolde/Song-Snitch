@@ -38,6 +38,7 @@ test('the port check tells this app (0) from a free port (1) and from another pr
   let body = '';
   const server = createServer((_req, res) => res.end(body));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  server.unref(); // a failed assert below skips the close: the run must still end
   const probe = script('fetch(').replace('%URL%', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
   for (const [answer, expected] of [['{"authed":false,"user":null}', 0], ['{"ok":true}', 2], ['<html>', 2], ['null', 2]] as const) {
     body = answer;

@@ -60,10 +60,9 @@ server/
   routes.ts       HTTP routes: health, auth, callback, search, pkce
   index.ts        Fastify bootstrap: env, bind, register everything, serve dist/
   game.test.ts    node:test over the pure state transitions
-  net.test.ts     node:test over the guard helpers and the onRequest hook (Fastify inject)
+  net.test.ts     node:test over the guard helpers, the onRequest hook, the two login routes (Fastify inject) and the real server's caps
   top-tracks.test.ts  node:test over the picker in shared/top-tracks.ts
   ws.test.ts      node:test over the message parser and the socket routing (fake sockets, no port)
-  routes.test.ts  node:test: the two login routes answer loopback only
   leaderboard.test.ts  node:test: every top score wins (react-dom/server)
   launcher.test.ts     node:test: the launcher's install rule and port check, and the build step
   brand.test.ts   node:test: every player colour has a CSS rule

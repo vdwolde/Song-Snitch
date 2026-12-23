@@ -7,14 +7,11 @@ import { PLAYER_COLOURS } from '../shared/types';
 
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
-test('every player colour has a [data-colour] rule in styles.css', () => {
+test('every player colour has a [data-colour] rule in styles.css, and no page or style loads a CDN font', () => {
   const css = read('src/styles.css');
   for (const c of PLAYER_COLOURS) {
     assert.ok(css.includes(`[data-colour='${c}']`), `missing [data-colour='${c}'] rule`);
   }
-});
-
-test('index.html and the styles load no CDN fonts', () => {
   for (const f of ['index.html', 'src/styles.css', 'src/shadcn.css']) {
     assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(read(f)), `${f} references a font CDN`);
   }

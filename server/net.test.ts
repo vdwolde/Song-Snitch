@@ -1,35 +1,29 @@
 // Characterization tests for the LAN/loopback guard in server/net.ts: the pure
-// helpers, and the onRequest hook driven through Fastify's inject() so no port opens.
+// helpers, the onRequest hook and the two login routes, driven through Fastify's inject() so no port opens.
+// Only the last test starts the real server, on a free loopback port.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import os from 'node:os';
 import { test } from 'node:test';
 import Fastify from 'fastify';
 import { hostCookieHeader, isLoopback, isPrivateHost, parseCookie, primaryLanUrl, registerGuard } from './net';
+import { registerRoutes } from './routes';
 
 const PRIVATE_HOSTS = ['localhost', '127.0.0.1:5178', '[::1]:5178', '::1', '10.1.2.3', '172.16.0.1', '172.31.255.255:80', '192.168.1.5:5178'];
 const PUBLIC_HOSTS = [undefined, 'example.com', '8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', '127.0.0.1.nip.io', 'evil.127.0.0.1'];
-for (const h of PRIVATE_HOSTS) {
-  test(`isPrivateHost accepts ${h}`, () => {
-    assert.equal(isPrivateHost(h), true);
-  });
-}
-for (const h of PUBLIC_HOSTS) {
-  test(`isPrivateHost rejects ${JSON.stringify(h)}`, () => {
-    assert.equal(isPrivateHost(h), false);
-  });
-}
-
 const LOOPBACK_ADDRESSES: [string, boolean][] = [
   ['127.0.0.1', true],
   ['::1', true],
   ['::ffff:127.0.0.1', true],
   ['127.0.0.2', false],
 ];
-for (const [address, expected] of LOOPBACK_ADDRESSES) {
-  test(`isLoopback(${address}) is ${expected}`, () => {
-    assert.equal(isLoopback(address), expected);
-  });
-}
+test('only localhost and private addresses are a private host, and only three spellings are loopback', () => {
+  for (const h of PRIVATE_HOSTS) assert.equal(isPrivateHost(h), true, `isPrivateHost(${h})`);
+  for (const h of PUBLIC_HOSTS) assert.equal(isPrivateHost(h), false, `isPrivateHost(${JSON.stringify(h)})`);
+  for (const [address, expected] of LOOPBACK_ADDRESSES) assert.equal(isLoopback(address), expected, `isLoopback(${address})`);
+});
 
 test('the host cookie is found and decoded by parseCookie, and set HttpOnly, SameSite=Lax, site-wide by hostCookieHeader', () => {
   assert.equal(parseCookie('a=1; songsnitch_host=x%20y; b=2', 'songsnitch_host'), 'x y');
@@ -62,11 +56,25 @@ for (const url of ['/host', '/host/x', '/api/host/token', '/host?error=x']) {
   GUARD_CASES.push([`${url} is refused for a phone`, url, LAN, PHONE, 403]);
 }
 GUARD_CASES.push(['the host screen is allowed on loopback', '/host', LAN, LOOPBACK, 200]);
-for (const [label, url, headers, remoteAddress, status] of GUARD_CASES) {
-  test(`guard: ${label}`, async () => {
-    assert.equal((await app.inject({ url, headers, remoteAddress })).statusCode, status);
-  });
-}
+test('the guard refuses a public Host or Origin, and keeps the host screen and token on loopback', async () => {
+  for (const [label, url, headers, remoteAddress, status] of GUARD_CASES) {
+    assert.equal((await app.inject({ url, headers, remoteAddress })).statusCode, status, label);
+  }
+});
+
+test('only this PC can start or finish the host login, and nobody gets the host token or a search without the right key', async (t) => {
+  // None of the calls below may reach Spotify, not even the callback with a wrong state.
+  t.mock.method(globalThis, 'fetch', () => assert.fail('a route called Spotify'));
+  const login = Fastify();
+  await registerRoutes(login);
+  for (const url of ['/auth/login', '/callback?code=c&state=s', '/callback?error=denied']) {
+    assert.equal((await login.inject({ url, remoteAddress: '192.168.1.20' })).statusCode, 403, url);
+    assert.equal((await login.inject({ url, remoteAddress: '127.0.0.1' })).statusCode, 302, url);
+  }
+  const headers = { cookie: 'songsnitch_host=wrong' };
+  assert.equal((await login.inject({ url: '/api/host/token', headers, remoteAddress: '127.0.0.1' })).statusCode, 403, 'the host token without the host session');
+  assert.equal((await login.inject({ url: '/api/search?q=x&token=wrong', remoteAddress: '192.168.1.20' })).statusCode, 403, 'a search from a phone that is no player');
+});
 
 // primaryLanUrl keeps the address for 5 s: one OS call per window, a fresh read once it has passed.
 test('primaryLanUrl: the first external IPv4 address, read once per 5 s window', (t) => {
@@ -87,4 +95,33 @@ test('primaryLanUrl: the first external IPv4 address, read once per 5 s window',
   read.mock.mockImplementation(() => ({ lo: [loopback] }) as unknown as Interfaces);
   clock += 5000;
   assert.equal(primaryLanUrl(5178), 'http://127.0.0.1:5178', 'no external IPv4: loopback fallback');
+});
+
+// index.ts itself, on a free port. Its cwd is server/, which has no .env to load.
+test('the real server stays on this PC, keeps the guard, and caps a body at 64 KiB and a socket message at 256 KiB', async (t) => {
+  const free = createServer().listen(0, '127.0.0.1');
+  await once(free, 'listening');
+  const { port } = free.address() as AddressInfo;
+  free.close();
+  const env = { ...process.env, PORT: String(port), BIND_LAN: '', OPEN_BROWSER: '' };
+  const server = spawn(process.execPath, ['--import', 'tsx', 'index.ts'], { cwd: new URL('.', import.meta.url), env });
+  t.after(() => server.kill());
+  let banner = '';
+  server.stdout.on('data', (chunk) => (banner += chunk));
+  await Promise.race([once(server.stdout, 'data'), once(server, 'exit')]);
+  const url = `http://127.0.0.1:${port}/api/health`;
+  const post = async (size: number) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x'.repeat(size) })).status;
+  assert.deepEqual([await post(64 * 1024), await post(64 * 1024 + 1)], [404, 413], 'the body cap is not 64 KiB');
+  assert.equal((await fetch(url, { headers: { origin: 'http://example.com' } })).status, 403, 'the guard is not registered');
+  assert.doesNotMatch(banner, /Players join/, 'open to the LAN without BIND_LAN=1');
+
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const next = () => new Promise<{ type: string; code?: number }>((resolve) => (ws.onopen = ws.onmessage = ws.onclose = resolve));
+  assert.equal((await next()).type, 'open', 'no socket at /ws');
+  const hello = '{"t":"host:hello"}'; // answered with an error; padded with blanks it stays valid JSON
+  ws.send(hello.padEnd(256 * 1024));
+  assert.equal((await next()).type, 'message', 'a socket message of 256 KiB is refused');
+  ws.send(hello.padEnd(256 * 1024 + 1)); // the close code this end reads is 1009 or, under load, 1006
+  assert.equal((await next()).type, 'close', 'a socket message over 256 KiB is accepted');
+  assert.equal((await fetch(url)).status, 200, 'the server did not survive it');
 });

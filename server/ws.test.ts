@@ -60,14 +60,11 @@ const BAD: unknown[] = [
   { t: 'player:vote' }, { t: 'player:vote', guessId: ['p'] },
 ];
 
-test('parseClientMsg drops a message that does not fit', () => {
+test('parseClientMsg drops a message that does not fit and rebuilds the rest from its known fields', () => {
   for (const bad of BAD) {
     const raw = typeof bad === 'string' ? bad : JSON.stringify(bad);
     assert.equal(parseClientMsg(raw), null, raw.slice(0, 120));
   }
-});
-
-test('parseClientMsg rebuilds each message from its known fields', () => {
   const good = [
     { t: 'host:hello' }, { t: 'host:start' }, { t: 'host:skip' }, { t: 'host:trackEnded' }, { t: 'host:next' },
     { t: 'host:createRoom', songsPerPlayer: 2, mode: 'top-tracks' },
@@ -96,23 +93,16 @@ test('parseClientMsg rebuilds each message from its known fields', () => {
   assert.deepEqual(room(null), { t: 'host:createRoom', songsPerPlayer: 0, mode: 'manual' });
 });
 
-test('bad messages get no reply and the socket keeps working', () => {
-  const host = connect('127.0.0.1', { cookie });
-  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
-  const phone = connect('192.168.1.20');
-  for (const bad of BAD) phone.send(bad);
-  assert.deepEqual(phone.got, []);
-  phone.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Ann', colour: 'pink' });
-  assert.equal(phone.last('player:state')!.you.name, 'Ann');
-});
-
-test('each socket gets its own state, only the sender an error, and every open socket the same reveal', () => {
+test('the /ws route: own state and errors per socket, host actions need this PC and the cookie, one reveal for all', async () => {
   const host = connect('127.0.0.1', { cookie });
   const phoneWithCookie = connect('192.168.1.20', { cookie });
   host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
   const code = game.getRoom()!.code;
   const [ann, ben] = [connect('192.168.1.21'), connect('192.168.1.22')];
+  for (const bad of BAD) ann.send(bad);
+  assert.deepEqual(ann.got, []); // no reply, and the socket keeps working
   ann.send({ t: 'player:join', code, name: 'Ann', colour: 'pink' });
+  assert.equal(ann.last('player:state')!.you.name, 'Ann'); // the joiner gets its state at once, not at the next change
   ben.send({ t: 'player:join', code, name: 'Ben', colour: 'amber' });
   ann.send({ t: 'player:submit', track: TRACK });
   ben.send({ t: 'player:submit', track: TRACK }); // taken
@@ -124,7 +114,7 @@ test('each socket gets its own state, only the sender an error, and every open s
   ben.send({ t: 'player:submit', track: { ...TRACK, id: 't2', uri: 'spotify:track:t2' } });
 
   phoneWithCookie.send({ t: 'host:start' });
-  assert.equal(phoneWithCookie.last('error')!.code, 'not-host');
+  assert.equal(phoneWithCookie.last('error')?.code, 'not-host', 'a phone with the host cookie starts the game');
   assert.equal(game.getRoom()!.phase, 'lobby');
   host.send({ t: 'host:start' });
   const gone = connect('192.168.1.23');
@@ -136,19 +126,16 @@ test('each socket gets its own state, only the sender an error, and every open s
   assert.deepEqual(reveals, Array(open.length).fill(reveals[0]));
   assert.ok(reveals[0].includes(game.getRoom()!.lastReveal!.submitterId));
   assert.deepEqual(gone.got, []);
-});
 
-test('an autoSubmit that throws answers the player and leaves the server running', async () => {
-  const host = connect('127.0.0.1', { cookie });
   host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'top-tracks' });
-  const ann = connect('192.168.1.21');
-  ann.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Ann', colour: 'pink' });
-  const send = ann.socket.send;
-  ann.socket.send = () => {
-    ann.socket.send = send;
+  const cy = connect('192.168.1.24');
+  cy.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Cy', colour: 'pink' });
+  const send = cy.socket.send;
+  cy.socket.send = () => {
+    cy.socket.send = send;
     throw new Error('socket broke');
   };
-  ann.send({ t: 'player:autoSubmit', candidates: [TRACK] });
+  cy.send({ t: 'player:autoSubmit', candidates: [TRACK] }); // an autoSubmit that throws must not end the server
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(ann.last('error')!.code, 'submit-rejected');
+  assert.equal(cy.last('error')!.code, 'submit-rejected');
 });

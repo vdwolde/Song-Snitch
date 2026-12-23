@@ -10,7 +10,7 @@ function track(id: string): TrackInfo {
   return { id, uri: `spotify:track:${id}`, name: `Track ${id}`, artists: 'Artist', albumArt: null, durationMs: 200000 };
 }
 
-test('buildPool sums weight across ranges and drops excluded ids from every range', () => {
+test('the pool sums weight across ranges and drops excluded ids, and the draw orders the whole pool by its keys', () => {
   // A track in all three ranges sums to more than twice a rank-0 single-range track; one range alone never does.
   const pool = buildPool(
     [
@@ -35,12 +35,10 @@ test('buildPool sums weight across ranges and drops excluded ids from every rang
     withoutA.map((c) => c.track.id),
     ['b'],
   );
-});
 
-test('orderByWeightedRandom draws once per track, sorts by the keys and returns the whole pool', () => {
   const ranked = buildPool([{ range: 'long_term', tracks: [track('rank0'), track('rank1'), track('rank2')] }], new Set());
-  const pool = ranked.reverse(); // lightest first, so the input order proves nothing
-  const ids = (rng: () => number) => orderByWeightedRandom(pool, rng).map((t) => t.id);
+  const lightestFirst = ranked.reverse(); // lightest first, so the input order proves nothing
+  const ids = (rng: () => number) => orderByWeightedRandom(lightestFirst, rng).map((t) => t.id);
   // 0.5^(1/w) is strictly increasing in w, so a constant draw orders by weight.
   assert.deepEqual(ids(() => 0.5), ['rank0', 'rank1', 'rank2']);
   const draws = [0.9, 0.5, 0.1]; // for rank2, rank1, rank0
