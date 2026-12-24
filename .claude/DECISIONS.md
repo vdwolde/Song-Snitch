@@ -9,6 +9,23 @@ storage shape, an accepted trade-off, or anything you had to argue yourself out 
 
 ---
 
+## ADR-009 — The host can remove a lobby player, and a song length needs 1 second
+
+- **Decision:** the owner chose a "Remove" button for the host and a lower limit of 1 s for a song
+  length (2026-12-24). "Remove" shows on each lobby player and always asks first. A reported
+  `durationMs` below 1 s is stored as 1 s. The round timer takes the length Spotify itself sent the
+  server, else the stored one, and a length of 1 s gives no timer.
+- **Context:** a player who left before adding every song blocked Start until a restart. A phone
+  could report a song of 1 ms, which ended the round for everyone.
+- **Consequence:** a removed phone gets the existing `bad-room` error with its own text, so no client
+  needs a new message type. `server/spotify.ts` keeps song lengths in memory.
+- **Rejected:** "Remove" only for a disconnected player (a phone that is gone can still look
+  connected for a while); no confirmation for a disconnected player (a locked phone, or one at the
+  Spotify login, also looks disconnected); a timer of 1 s for a wrong report (the round would still
+  end after 2.5 s); dropping the song (the phone would keep showing it as added).
+
+---
+
 ## ADR-008 — The LAN address is kept for 5 seconds
 
 - **Decision:** `server/net.ts::primaryLanUrl` reads the network interfaces at most once per 5 s

@@ -38,6 +38,18 @@ let hostSessionToken: string | null = null; // the songsnitch_host cookie value
 let pending: PendingAuth | null = null;
 let refreshing: Promise<void> | null = null; // the one token refresh in flight
 
+// Song lengths that Spotify itself gave this server (search, playability check), by uri: the round timer trusts
+// these over the length a phone reports.
+const durations = new Map<string, number>();
+
+function rememberDuration(uri: string | undefined, ms: number | undefined): void {
+  if (uri && ms) durations.set(uri, ms);
+}
+
+export function knownDurationMs(uri: string): number | undefined {
+  return durations.get(uri);
+}
+
 function base64url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
@@ -186,6 +198,7 @@ export async function search(q: string): Promise<TrackInfo[]> {
   const res = await spotifyFetch(`/search?${params}`);
   if (!res.ok) throw new Error(`Spotify search failed (${res.status})`);
   const data = (await res.json()) as { tracks: { items: (SpotifyTrackLike & { is_playable?: boolean })[] } };
+  for (const t of data.tracks.items) rememberDuration(t.uri, t.duration_ms);
   return data.tracks.items.filter((t) => t.is_playable !== false).map(toTrackInfo);
 }
 
@@ -202,7 +215,11 @@ export async function playableIds(ids: string[], market: string | null): Promise
   if (market) params.set('market', market);
   const res = await spotifyFetch(`/tracks?${params}`);
   if (!res.ok) return new Set(ids);
-  const data = (await res.json()) as { tracks: ({ id: string; is_playable?: boolean } | null)[] };
+  const data = (await res.json()) as {
+    tracks: ({ id: string; uri?: string; duration_ms?: number; linked_from?: { uri?: string }; is_playable?: boolean } | null)[];
+  };
+  // A relinked track comes back under another uri; linked_from holds the one that was asked for, which is what plays.
+  for (const t of data.tracks) rememberDuration(t?.linked_from?.uri ?? t?.uri, t?.duration_ms);
   return new Set(
     data.tracks.filter((t): t is { id: string; is_playable?: boolean } => t !== null && t.is_playable !== false).map((t) => t.id),
   );

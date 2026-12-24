@@ -28,7 +28,8 @@ Song Snitch turns songs the room already picked into the game itself.
    (default 3) and the mode, **manual** (default) or **top-tracks**.
 2. Players join by QR code or room code. They search for their songs, or in top-tracks mode
    connect their own Spotify, which submits their most-played songs.
-3. The host starts when every player has enough songs.
+3. The host starts when every player has enough songs. In the lobby the host can remove a player,
+   for example one who left.
 4. Each round plays one track; every phone guesses who added it. The answer shows when all have
    voted, the host taps Skip or the track ends.
 5. The final leaderboard follows the last round; every top score wins.
@@ -63,7 +64,7 @@ they are choices, not omissions.
 | Gap | Impact | Status |
 | --- | --- | --- |
 | Server restart loses all game state (room, scores, Spotify session) | Have to start over | Accepted — see ADR-001 |
-| A player who leaves before adding every song stays in the room | Start is refused until the server restarts: no screen can remove a player or make a new room | Open, needs an owner decision (2026-12-23) |
+| The server cannot check a song length for a song that Spotify never sent it (a failed `top-tracks` playability check, or a self-made client) | A wrong length above 1 s from that phone can still end that round early; 1 s or less gives no timer | Open, low priority |
 | Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start Song Snitch.bat warns before serving; not otherwise mitigated |
 | AP/client isolation on some routers blocks phone-to-host LAN traffic entirely | Game unplayable on that network | Untested — verify a phone can reach `/api/health` days before a party, not at it |
 | `npm audit --omit=dev` reports 5 moderate entries (2026-12-22): `shadcn`, `ts-morph` and `@ts-morph/common` come in only through `shadcn`, `minimatch` through `shadcn` and `@fastify/static`, `glob` through `@fastify/static` | None seen at runtime: the server does not import `shadcn` (the build reads its CSS), and `@fastify/static` calls `glob` only with `wildcard: false`, which this app does not set | Open, waits for upgrades of those two packages |

@@ -106,6 +106,14 @@ export function PlayerApp() {
           if (msg.code === 'bad-room') {
             saveIdentity(null);
             setIdentity(null);
+            // The seat is gone (a new room, or the host removed this player): the next join starts fresh.
+            setState(null);
+            setQuery('');
+            setAutoCandidates(null);
+            setAutoSubmitted(false);
+            setAutoError(null);
+            setSpotifyUserId(null);
+            setRemembered(false);
           }
           break;
       }

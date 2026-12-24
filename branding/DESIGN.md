@@ -99,8 +99,8 @@ you're still on the host's WiFi").
 4.5:1 text and 3:1 rings and strokes by construction (tokens from the guide); `:focus-visible` is a 2 px
 signal ring with a gap, on every interactive element, because the host laptop is as likely to be driven by
 keyboard as touch. Targets are 40 px (48 px for the primary action, 56 px for colour and guess buttons), with
-`touch-action: manipulation`; the Add and Remove buttons in song lists are 32 px with a mouse and 44 px on
-touch, and the error banner's close button grows to 44 px on touch. Body text 16 px, and inputs never below it
+`touch-action: manipulation`; the Add and Remove buttons in song lists and the lobby's Remove button are 32 px
+with a mouse and 44 px on touch, and the error banner's close button grows to 44 px on touch. Body text 16 px, and inputs never below it
 (iOS zooms on focus). Status never by colour alone. Fonts are `font-display: swap` with system-ui fallbacks.
 Both modes checked.
 
@@ -142,6 +142,8 @@ genuine waits.
 
 - Every action (search, submit, vote) is a direct WS send or `fetch`. Add, Remove and a vote show at once; the
   next state broadcast confirms them, and an error message takes them back. Nothing else is predicted.
+- Removing a lobby player asks first, in a native `<dialog>` with "Keep player" focused. A removed phone lands on
+  the join screen with an error banner that says so.
 - Errors are an `ErrorBanner`, never a browser `alert()`. A one-time error has a close button and is cleared at
   the next phase; the "can't reach" banners have none.
 - A list that loads (search, top-tracks import) shows `SkeletonRows`; other waits a pulsing status line.
@@ -162,6 +164,7 @@ both modes (`prefers-color-scheme`) on the host and phone widths.
 
 ## Changelog
 
+- 2026-12-24 the host can remove a lobby player, with a confirmation.
 - 2026-12-22 review fixes: close button on one-time error banners, every top score wins, the lobby heading is
   "Songs added".
 - 2026-12-22 polish: long names and titles wrap on every screen (no sideways scroll), phone screens get spacing

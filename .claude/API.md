@@ -50,7 +50,8 @@ until its first message; `host:*` messages are gated the same way as `/api/host/
 (host cookie + loopback), enforced per-connection in `server/ws.ts::handle`.
 
 `server/client-msg.ts` checks the shape of every message first. A message that does not fit gets no
-reply. A frame over 256 KiB closes that socket.
+reply. A frame over 256 KiB closes that socket. A track's `durationMs` that is not a number from 1000
+(`MIN_DURATION_MS`) to one day does not drop the message: it is stored as 1000, which means "unknown".
 
 ### Client → server (`ClientMsg`)
 
@@ -63,6 +64,7 @@ reply. A frame over 256 KiB closes that socket.
 | `host:skip` | host | — | Ends the current round with reason `skipped` |
 | `host:trackEnded` | host | — | Reported by the SDK; debounced against the spurious post-`play()` signal |
 | `host:next` | host | — | Advances out of `reveal`, or to `finished` after the last round |
+| `host:remove` | host | `{ playerId }` | Lobby only: drops that player, their songs and their token. The player's socket stays open and gets `bad-room`. Outside the lobby, or for an unknown id, the host gets `action-rejected` |
 | `player:join` | player | `{ code, name, colour }` | Validates uniqueness/capacity; on success, claims this connection as that player. A connection that already is a player of this room gets `action-rejected`, also on `player:rejoin` |
 | `player:rejoin` | player | `{ code, token }` | Reattaches an existing player identity (from `sessionStorage`) to this connection |
 | `player:submit` | player | `{ track }` | Lobby only; rejects past `songsPerPlayer` or a track already submitted room-wide |
@@ -74,7 +76,7 @@ reply. A frame over 256 KiB closes that socket.
 
 | `t` | Sent to | Notes |
 | --- | --- | --- |
-| `error` | The one socket that triggered it | `{ code, message }` — `code` is one of `bad-room \| action-rejected \| name-taken \| colour-taken \| room-full \| game-in-progress \| not-host \| not-premium \| spotify \| submit-rejected`. `bad-room` means there is no such room or player (the client clears its identity and returns to the join screen). `action-rejected` means the game refused a known player's or the host's action now, for example a vote that came too late. Every code except `bad-room` leaves the client as it was. |
+| `error` | The one socket that triggered it | `{ code, message }` — `code` is one of `bad-room \| action-rejected \| name-taken \| colour-taken \| room-full \| game-in-progress \| not-host \| not-premium \| spotify \| submit-rejected`. `bad-room` means there is no such room or player, also when the host removed them (the client clears its identity and returns to the join screen, where the message shows). `action-rejected` means the game refused a known player's or the host's action now, for example a vote that came too late. Every code except `bad-room` leaves the client as it was. |
 | `player:identity` | The joining socket only | `{ playerId, token }` — the only message that ever carries a player's token |
 | `host:state` | Every host connection | `HostState` — no `submitterId` field exists on this type, ever, by construction |
 | `player:state` | Each player, individually built | `PlayerState` — carries only that recipient's own submissions/vote |

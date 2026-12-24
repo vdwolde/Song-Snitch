@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { DEFAULT_SONGS_PER_PLAYER, type ClientMsg, type HostState, type Reveal, type RoomMode, type ServerMsg } from '../shared/types';
 import { useRoom } from './net';
@@ -9,6 +9,27 @@ import { applyPhase } from './transition';
 interface HostStatus {
   authed: boolean;
   user: string | null;
+}
+
+/** A lobby player's "Remove". It always asks first: a locked phone also shows as disconnected. */
+function RemovePlayer({ name, onRemove }: { name: string; onRemove: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const question = useId();
+  return (
+    <>
+      <button type="button" className="remove-player" aria-label={`Remove ${name}`} onClick={() => dialog.current?.showModal()}>
+        Remove
+      </button>
+      <dialog ref={dialog} className="confirm" aria-labelledby={question}>
+        <p id={question}>Remove {name} from this game? Their songs leave with them.</p>
+        {/* "Keep" comes first, so it has the focus: a second Enter removes nobody. */}
+        <form method="dialog">
+          <button>Keep player</button>
+          <button onClick={onRemove}>Remove player</button>
+        </form>
+      </dialog>
+    </>
+  );
 }
 
 export function HostApp() {
@@ -176,6 +197,7 @@ export function HostApp() {
                   {p.submittedCount}/{state.songsPerPlayer}
                 </span>
                 {!p.connected && ' (disconnected)'}
+                <RemovePlayer name={p.name} onRemove={() => send({ t: 'host:remove', playerId: p.id })} />
               </li>
             ))}
           </ul>

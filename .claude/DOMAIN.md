@@ -26,6 +26,7 @@ All in-memory (`Map`/array), never normalized, never persisted:
 | `Room` | `code`, `songsPerPlayer`, `mode`, `phase` | `mode` is `'manual'` or `'top-tracks'` (see [DECISIONS.md](DECISIONS.md) ADR-004), set once at `createRoom()` and never changed after |
 | | `players`, `rounds`, `roundIndex` | `rounds` is built and shuffled once, at `startGame()`. |
 | | `lastReveal` | Kept so a reconnecting client during the `reveal` phase gets resent the answer. |
+| | `removedTokens` | Tokens of players the host removed, so a phone that comes back with one is told why. |
 
 The Spotify playback device id is deliberately **not** part of `Room` — it's a
 module-level variable in `server/game.ts`, because it's a server-session resource (tied
@@ -39,15 +40,24 @@ reconnecting Spotify.
 search and submit the moment they join, and "lock submissions" and "start" are one host
 action (`host:start`).
 
+In the lobby, and only there, the host can remove a player (`host:remove`). The player's songs leave
+the game, their name and colour are free again, and their token is worth nothing. The phone can join
+again as a new player.
+
 **Round:** created unshuffled at `startGame()` → shuffled into `room.rounds` → armed
-(`server/game.ts::armRound` calls Spotify `play()` and starts a `durationMs`-based
-timer) → ended exactly once, via whichever of three triggers fires first:
+(`server/game.ts::armRound` calls Spotify `play()` and starts a timer of the song's
+length) → ended exactly once, via whichever of three triggers fires first:
 
 | Trigger | Source |
 | --- | --- |
 | `all-voted` | Every connected non-submitter has cast a vote |
 | `track-ended` | The server's own timer, or the Web Playback SDK's `player_state_changed` (debounced against a spurious signal right after `play()` — ignored within 3s of the round starting) |
 | `skipped` | The host tapped Skip |
+
+**Song length for the server's timer:** the length that Spotify gave the server itself (a search, or
+the `top-tracks` playability check), else the one the phone reported. A report below 1 s, above a day
+or not a number is stored as 1 s. A length of 1 s means "unknown": that round gets no server timer, so
+one wrong report cannot end it. The votes, Skip or the SDK's signal end it.
 
 `endRound()`'s `if (room.phase !== 'playing' || !r || r.endReason) return;` guard is the
 whole idempotency mechanism — see [ARCHITECTURE.md](ARCHITECTURE.md)'s concurrency model.
@@ -75,6 +85,7 @@ All server-side, client checks are UX only (`.claude/SECURITY.md`):
 - Player name: trimmed, capped at 24 characters, required.
 - Search query (`server/routes.ts`): capped at 100 characters.
 - `songsPerPlayer`: clamped to 1–5 at room creation (`server/game.ts::createRoom`).
+- A track's `durationMs`: at least 1000 and at most one day, else stored as 1000 (`server/client-msg.ts`).
 - A submitted track's Spotify id must be unique across the whole room, not just per player.
 - `top-tracks` mode only: a candidate must also be playable in the **host's** Spotify
   market (`server/spotify.ts::playableIds`, `server/game.ts::autoSubmit`) — the
@@ -88,8 +99,9 @@ Search API per query (`server/spotify.ts::search`). In `top-tracks` mode, each
 player's phone fetches their own Spotify top tracks directly
 (`src/spotify-top-tracks.ts`) and sends an ordered candidate list; the server never
 queries Spotify for the tracks themselves in this mode, only to re-check playability.
-Either way, track data is never cached or stored beyond the single `TrackInfo` snapshot
-attached to a submission.
+Either way, track data is never stored beyond the single `TrackInfo` snapshot attached to a
+submission. The one exception: `server/spotify.ts` keeps, in memory, the length of each song Spotify
+sent it, by uri.
 
 ## Extending the domain
 

@@ -67,7 +67,8 @@ already set and no-ops.
 4. **Submission** — `player:submit`, validated against `songsPerPlayer` and cross-player
    duplicate tracks, all server-side.
 5. **Start** — `host:start` builds one `Round` per submitted track, shuffles, and starts
-   round 0; `armRound()` calls Spotify `play()` and arms a `durationMs`-based timer.
+   round 0; `armRound()` calls Spotify `play()` and arms a timer of the song's length (none when that
+   length is unknown, see [DOMAIN.md](DOMAIN.md)).
 6. **Round loop** — votes arrive over WS (`player:vote`); the track-ended signal arrives
    from either the SDK (client) or the server's own timer; whichever end trigger wins
    calls `endRound()`, which scores, builds the one `Reveal`, and pauses playback.

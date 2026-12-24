@@ -64,6 +64,7 @@ that message is sent.
 - **Browser → server:** every WS message is shape-checked in `client-msg.ts` and revalidated in
   `game.ts`, regardless of what the client claims (its own `phase`, its own `songsPerPlayer`, etc.).
   Track data (name, artists, art URL, duration) comes from the client; only type and length limits apply.
+  The round timer takes Spotify's own song length over the client's when the server has it.
 - **Server → Spotify:** only the host's short-lived access token ever leaves the server
   process. `/api/host/token` and `/api/search`'s loopback path both require a loopback
   source; a phone gets a valid `/api/search` response only with a real player token for

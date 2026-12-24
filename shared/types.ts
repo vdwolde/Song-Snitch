@@ -18,6 +18,8 @@ export const MAX_PLAYERS = PLAYER_COLOURS.length;
 export const DEFAULT_SONGS_PER_PLAYER = 3;
 // The most auto-import candidates the server looks at (one Spotify /tracks call takes 50 ids).
 export const MAX_CANDIDATES = 50;
+// The shortest song length the server takes from a phone. A report below it is stored as this value: "unknown".
+export const MIN_DURATION_MS = 1000;
 
 export type Phase = 'lobby' | 'playing' | 'reveal' | 'finished';
 export type RoundEndReason = 'all-voted' | 'track-ended' | 'skipped';
@@ -124,6 +126,7 @@ export type ClientMsg =
   | { t: 'host:skip' }
   | { t: 'host:trackEnded' }
   | { t: 'host:next' }
+  | { t: 'host:remove'; playerId: string }
   | { t: 'player:join'; code: string; name: string; colour: PlayerColour }
   | { t: 'player:rejoin'; code: string; token: string }
   | { t: 'player:submit'; track: TrackInfo }

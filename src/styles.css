@@ -528,6 +528,38 @@ label {
   text-align: left;
 }
 
+/* The host's "Remove" sits inside the player's pill; its question is a native dialog. */
+.roster .remove-player {
+  min-height: 2rem;
+  margin-left: var(--space-8);
+  padding: 0 var(--space-12);
+  font-size: 0.8em;
+  white-space: nowrap;
+  border-radius: var(--radius-pill);
+}
+.confirm {
+  margin: auto; /* the Tailwind reset removes the dialog's own centring */
+  width: min(24rem, 100% - 2 * var(--space-16));
+  padding: var(--space-24);
+  text-align: center;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-card);
+}
+.confirm::backdrop {
+  background: color-mix(in srgb, var(--ground) 75%, transparent);
+}
+.confirm p {
+  margin: 0 0 var(--space-16);
+}
+.confirm form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
 .reveal-card {
   background: var(--surface);
   border: 2px solid var(--player-colour, var(--edge));
@@ -764,11 +796,13 @@ label {
   animation: rise-in var(--duration-base) var(--ease-enter) 300ms backwards;
 }
 
-/* A finger needs 44 px: the small Add / Remove buttons in the song lists and the banner's close button
-   grow on touch screens. */
+/* A finger needs 44 px: the small Add / Remove buttons in the song lists and the lobby and the banner's close
+   button grow on touch screens. */
 @media (pointer: coarse) {
   .player .submissions li button,
   .player .results li button,
+  .roster .remove-player,
+  .confirm button,
   .error-close {
     min-height: 44px;
     min-width: 44px;

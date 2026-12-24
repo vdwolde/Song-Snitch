@@ -62,7 +62,8 @@ server/
   game.test.ts    node:test over the pure state transitions
   net.test.ts     node:test over the guard helpers, the onRequest hook, the two login routes (Fastify inject), the public bounce page's script and the real server's caps
   top-tracks.test.ts  node:test over the picker in shared/top-tracks.ts
-  ws.test.ts      node:test over the message parser and the socket routing (fake sockets, no port)
+  ws.test.ts      node:test over the message parser, the socket routing, removing a player and the song-length
+                  rule (fake sockets, no port)
   spotify.test.ts node:test over the host login and the token refresh (a stand-in for fetch, never Spotify)
   leaderboard.test.ts  node:test: every top score wins (react-dom/server)
   launcher.test.ts     node:test: the launcher's install rule and port check, and the build step

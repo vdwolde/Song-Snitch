@@ -121,6 +121,20 @@ function handle(conn: Conn, msg: ClientMsg): void {
     case 'host:next':
       game.nextRound();
       return;
+    case 'host:remove': {
+      const r = game.removePlayer(msg.playerId);
+      if (!r.ok) {
+        sendError(conn.socket, r.code, r.message);
+        return;
+      }
+      // The socket stays open and loses the seat: 'bad-room' sends the phone to the join screen.
+      for (const c of conns) {
+        if (c.playerId !== msg.playerId) continue;
+        c.playerId = undefined;
+        sendError(c.socket, 'bad-room', game.REMOVED_MESSAGE);
+      }
+      return;
+    }
     case 'player:join': {
       const r = game.joinRoom(msg.code, msg.name, msg.colour);
       if (!r.ok) {
@@ -153,14 +167,19 @@ function handle(conn: Conn, msg: ClientMsg): void {
       if (!conn.playerId) return;
       sendIfFailed(conn.socket, game.unsubmitTrack(conn.playerId, msg.trackId));
       return;
-    case 'player:autoSubmit':
-      if (!conn.playerId) return;
+    case 'player:autoSubmit': {
+      const { playerId } = conn;
+      if (!playerId) return;
       game
-        .autoSubmit(conn.playerId, msg.candidates)
-        .then((r) => sendIfFailed(conn.socket, r))
+        .autoSubmit(playerId, msg.candidates)
+        // Removed while Spotify answered: that answer is for a seat this socket no longer has.
+        .then((r) => {
+          if (conn.playerId === playerId) sendIfFailed(conn.socket, r);
+        })
         // Not expected to happen; if it does, the server stays up and the player picks by hand.
         .catch(() => sendError(conn.socket, 'submit-rejected', 'Could not add your songs — pick them yourself'));
       return;
+    }
     case 'player:vote':
       if (!conn.playerId) return;
       sendIfFailed(conn.socket, game.castVote(conn.playerId, msg.guessId));

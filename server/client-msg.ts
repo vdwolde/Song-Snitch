@@ -1,6 +1,6 @@
 // Checks every message from a socket before it reaches the game: any device on the LAN can send anything.
 // Each message is rebuilt from its known fields only; a message that does not fit is dropped, a long title is cut.
-import { MAX_CANDIDATES, type ClientMsg, type PlayerColour, type TrackInfo } from '../shared/types';
+import { MAX_CANDIDATES, MIN_DURATION_MS, type ClientMsg, type PlayerColour, type TrackInfo } from '../shared/types';
 
 type Fields = Record<string, unknown>;
 
@@ -15,9 +15,10 @@ function track(v: unknown): TrackInfo | null {
   if (!isText(id, 64) || !id || typeof name !== 'string' || !name || typeof artists !== 'string') return null;
   if (!isText(uri, 100) || !/^spotify:track:\w+$/.test(uri)) return null;
   if (albumArt !== null && !isText(albumArt, 1000)) return null;
-  // A day at most: past 2^31 ms the round timer would fire at once.
-  if (typeof durationMs !== 'number' || !(durationMs > 0 && durationMs <= 86_400_000)) return null;
-  return { id, uri, name: name.slice(0, 500), artists: artists.slice(0, 1000), albumArt, durationMs };
+  // A song length below the floor, above a day (past 2^31 ms the round timer would fire at once) or not a number is
+  // stored as the floor. The song itself is kept: the phone already shows it as added.
+  const length = typeof durationMs === 'number' && durationMs >= MIN_DURATION_MS && durationMs <= 86_400_000 ? durationMs : MIN_DURATION_MS;
+  return { id, uri, name: name.slice(0, 500), artists: artists.slice(0, 1000), albumArt, durationMs: length };
 }
 
 export function parseClientMsg(raw: string): ClientMsg | null {
@@ -43,6 +44,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case 'host:deviceReady':
       return isText(m.deviceId, 128) && m.deviceId ? { t, deviceId: m.deviceId } : null;
+    case 'host:remove':
+      return isText(m.playerId, 64) ? { t, playerId: m.playerId } : null;
     case 'player:join':
       // game.joinRoom checks the code, name and colour, and answers a refusal.
       return isText(m.code, 16) && isText(m.name, 100) && isText(m.colour, 16)

@@ -10,6 +10,7 @@ import {
   DEFAULT_SONGS_PER_PLAYER,
   MAX_CANDIDATES,
   MAX_PLAYERS,
+  MIN_DURATION_MS,
   PLAYER_COLOURS,
   type ErrorCode,
   type HostState,
@@ -51,6 +52,7 @@ interface Room {
   mode: RoomMode;
   phase: Phase;
   players: Map<string, Player>;
+  removedTokens: Set<string>; // tokens of players the host removed; a phone that returns with one is told so
   rounds: Round[];
   roundIndex: number;
   lastReveal: Reveal | null;
@@ -145,6 +147,7 @@ export function createRoom(songsPerPlayer: number, mode: RoomMode = 'manual'): v
     mode: mode === 'top-tracks' ? 'top-tracks' : 'manual',
     phase: 'lobby',
     players: new Map(),
+    removedTokens: new Set(),
     rounds: [],
     roundIndex: -1,
     lastReveal: null,
@@ -173,12 +176,17 @@ function armRound(r: Round, positionMs: number): void {
       if (!room || r.seq !== seq || r.endReason) return;
       if (r.startedAt === 0) {
         r.startedAt = Date.now() - positionMs;
-        r.timer = setTimeout(
-          () => {
-            if (currentRound()?.seq === seq) endRound('track-ended');
-          },
-          r.track.durationMs - positionMs + 1500,
-        );
+        // At the floor the length is unknown: no timer, so one wrong report cannot end the round for the others.
+        // The host's track-end signal, the last vote or Skip end it.
+        const durationMs = spotify.knownDurationMs(r.track.uri) ?? r.track.durationMs;
+        if (durationMs > MIN_DURATION_MS) {
+          r.timer = setTimeout(
+            () => {
+              if (currentRound()?.seq === seq) endRound('track-ended');
+            },
+            durationMs - positionMs + 1500,
+          );
+        }
         notifyState?.();
       }
     })
@@ -220,10 +228,22 @@ export function joinRoom(code: string, name: string, colour: PlayerColour): Resu
   return ok({ playerId: id, token });
 }
 
+export const REMOVED_MESSAGE = 'The host removed you from this game. Join again to play.';
+
+// Lobby only; server/ws.ts lets only the host call it. The player's songs and token go with the seat.
+export function removePlayer(playerId: string): Result<void> {
+  const p = room?.players.get(playerId);
+  if (!room || !p || room.phase !== 'lobby') return err('action-rejected', 'That player is not in the lobby');
+  room.players.delete(playerId);
+  room.removedTokens.add(p.token);
+  notifyState?.();
+  return ok(undefined);
+}
+
 export function rejoinPlayer(code: string, token: string): Result<{ playerId: string }> {
   if (!room || room.code !== code.toUpperCase()) return err('bad-room', 'Room not found');
   const player = [...room.players.values()].find((p) => p.token === token);
-  if (!player) return err('bad-room', 'Unknown player — join again');
+  if (!player) return err('bad-room', room.removedTokens.has(token) ? REMOVED_MESSAGE : 'Unknown player — join again');
   player.connected = true;
   notifyState?.();
   recheckAllVoted();
