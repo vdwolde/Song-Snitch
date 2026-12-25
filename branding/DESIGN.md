@@ -19,10 +19,10 @@ player colours on graphite, lit from the bottom edge.
 
 Status: applied (2026-11-07).
 
-Source of truth: the Development Base's `branding/brand.json` (Brand Guide v1.3). This file records what the
+Source of truth: the Development Base's `branding/vdwolde/brand.json` (Brand Guide v1.3). This file records what the
 app does with it and never restates a value the guide owns. Amber carries glow High because the host screen
 is large display type and the player colours are vivid; the guide's own screen
-(`branding/screens/song-snitch-*.png`) is the reference.
+(`branding/vdwolde/screens/song-snitch-*.png`) is the reference.
 
 ## Brand
 
@@ -81,7 +81,7 @@ appears in list rows and track headings.
 
 ### Assets
 
-The mark comes from `branding/icons/song-snitch/` (copied, never redrawn): `public/favicon.svg` and
+The mark comes from `branding/vdwolde/icons/song-snitch/` (copied, never redrawn): `public/favicon.svg` and
 `public/icons/mark.svg` (squircle), `public/favicon.ico`, `public/apple-touch-icon.png` (180),
 `public/icons/pwa-192.png`, `pwa-512.png`, `pwa-maskable-512.png`, wired in `index.html` and
 `public/manifest.webmanifest`. The mark sits at 40 px beside the title (`Brand` in `src/ui.tsx`); never below

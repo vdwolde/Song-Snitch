@@ -428,6 +428,5 @@ storage shape, an accepted trade-off, or anything you had to argue yourself out 
 - **Rejected:** One root `CLAUDE.md` holding everything (unreadable past ~300 lines, fine
   for a lean project but not one with real users); duplicating the full doc in both `/`
   and `.claude/` (two files to keep in sync forever); keeping the legacy `.github/` +
-  `AGENTS.md` + `copilot-instructions.md` three-file routing scheme (AIRA and Sales
-  Intelligence Dashboard still use it — frozen production systems, not migrated — but it's
-  not the convention for new projects).
+  `AGENTS.md` + `copilot-instructions.md` three-file routing scheme (two frozen production systems
+  still use it, but it's not the convention for new projects).
