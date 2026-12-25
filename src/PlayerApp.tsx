@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Music, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Check, Music, Timer, X } from 'lucide-react';
 import {
   PLAYER_COLOURS,
   type ClientMsg,
@@ -10,7 +10,22 @@ import {
   type TrackInfo,
 } from '../shared/types';
 import { useRoom } from './net';
-import { AddedBy, Brand, ErrorBanner, Leaderboard, SkeletonRows, Swatch } from './ui';
+import {
+  AddedBy,
+  Announcer,
+  Brand,
+  EndReason,
+  ErrorBanner,
+  Leaderboard,
+  SkeletonRows,
+  Swatch,
+  useRevealed,
+  useScreenFocus,
+  useSecondsLeft,
+  useStandingsShown,
+} from './ui';
+import { allSetText, lobbyTask, phoneAnnouncement, yourGuessText } from './phase-text';
+import { lastStep, lobbyStatus, placeText } from './standings';
 import { applyPhase } from './transition';
 import { completeImport, hasAuthReturn, rememberSubmitted, startImport } from './spotify-top-tracks';
 
@@ -44,27 +59,63 @@ function saveIdentity(identity: StoredIdentity | null): void {
   }
 }
 
+// The room code from the QR link (/?code=ABCD), so a guest who scanned it only types a name.
+function codeFromLink(): string {
+  const code = new URLSearchParams(location.search).get('code')?.toUpperCase() ?? '';
+  return /^[A-Z]{4}$/.test(code) ? code : '';
+}
+
+const colourName = (c: PlayerColour) => c[0].toUpperCase() + c.slice(1);
+
+function SongText({ track }: { track: { name: string; artists: string } }) {
+  return (
+    <span className="song">
+      <span className="song-name">{track.name}</span>
+      <span className="song-artists">{track.artists}</span>
+    </span>
+  );
+}
+
+// The game leader's buttons follow each other in one place, so a double tap must not press the next one too.
+const SETTLE_MS = 800;
+
+/** A game leader's button. Give it a `key` per phase: it then wakes up a moment after it appears. */
+function LeaderButton({ ready, primary, onPress, children }: { ready: boolean; primary: boolean; onPress: () => void; children: string }) {
+  const [awake, setAwake] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setAwake(true), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <button type="button" className={primary ? 'leader-button primary' : 'leader-button'} disabled={!ready || !awake} onClick={onPress}>
+      {children}
+    </button>
+  );
+}
+
 export function PlayerApp() {
   const [identity, setIdentity] = useState<StoredIdentity | null>(() => loadIdentity());
   const [state, setState] = useState<PlayerState | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(codeFromLink);
   const [joinName, setJoinName] = useState('');
-  const [joinColour, setJoinColour] = useState<PlayerColour>(PLAYER_COLOURS[0]);
+  const [joinColour, setJoinColour] = useState<PlayerColour | null>(null); // null until the player picks one
+  const [roomColours, setRoomColours] = useState<{ code: string; taken: PlayerColour[] } | null>(null);
   const [joining, setJoining] = useState(false);
 
   // Optimistic overlays: a tap shows its result at once, the server's next player:state confirms it, and an
-  // 'error' message throws the overlay away (so a refused vote or a duplicate song just disappears again).
+  // 'error' message or a new connection throws the overlay away (a refused vote or a duplicate song just disappears).
   const [pendingAdds, setPendingAdds] = useState<TrackInfo[]>([]);
   const [pendingRemoves, setPendingRemoves] = useState<string[]>([]);
   const [pendingVote, setPendingVote] = useState<{ roundIndex: number; guessId: string } | null>(null);
   const phaseRef = useRef<string | null>(null);
 
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<TrackInfo[]>([]);
+  const [search, setSearch] = useState<{ query: string; tracks: TrackInfo[] | null } | null>(null); // tracks null: it failed
   const [searching, setSearching] = useState(false);
+  const [searchTry, setSearchTry] = useState(0); // "Try again" runs the same search once more
 
   // top-tracks mode: the phone's own Spotify import (src/spotify-top-tracks.ts) — see
   // .claude/DECISIONS.md ADR-004.
@@ -74,6 +125,32 @@ export function PlayerApp() {
   const [autoError, setAutoError] = useState<string | null>(null);
   const [spotifyUserId, setSpotifyUserId] = useState<string | null>(null);
   const [remembered, setRemembered] = useState(false);
+  const revealed = useRevealed(reveal);
+  const secondsLeft = useSecondsLeft(state?.round?.remainingMs ?? null, state);
+  const standingsShown = useStandingsShown(state?.phase === 'finished' ? state.players : null);
+  // The reveal's screen waits for its own message, which comes just after the state.
+  useScreenFocus(!identity || !state ? 'join' : state.phase === 'reveal' && !reveal ? 'waiting' : state.phase);
+
+  // A new lobby starts empty: the seat is gone (a closed room, or the host removed this player), or the same
+  // room plays another game.
+  function resetLobby(): void {
+    setPendingAdds([]);
+    setPendingRemoves([]);
+    setQuery('');
+    setAutoCandidates(null);
+    setAutoSubmitted(false);
+    setAutoError(null);
+    setSpotifyUserId(null);
+    setRemembered(false);
+  }
+
+  // Everything a tap showed before the server confirmed it.
+  function dropUnconfirmed(): void {
+    setJoining(false);
+    setPendingAdds([]);
+    setPendingRemoves([]);
+    setPendingVote(null);
+  }
 
   const onMessage = useCallback(
     (msg: ServerMsg) => {
@@ -88,6 +165,7 @@ export function PlayerApp() {
         case 'player:state': {
           // An error belongs to the phase it came in: a late vote's refusal arrives after the new state.
           if (phaseRef.current !== null && phaseRef.current !== msg.phase) setError(null);
+          if (msg.phase === 'lobby' && phaseRef.current !== null && phaseRef.current !== 'lobby') resetLobby();
           applyPhase(phaseRef, msg.phase, () => {
             setState(msg);
             if (msg.phase !== 'reveal') setReveal(null);
@@ -97,23 +175,17 @@ export function PlayerApp() {
         case 'reveal':
           setReveal(msg);
           break;
+        case 'room:colours':
+          setRoomColours({ code: msg.code, taken: msg.taken });
+          break;
         case 'error':
           setError(msg.message);
-          setJoining(false);
-          setPendingAdds([]);
-          setPendingRemoves([]);
-          setPendingVote(null);
+          dropUnconfirmed();
           if (msg.code === 'bad-room') {
             saveIdentity(null);
             setIdentity(null);
-            // The seat is gone (a new room, or the host removed this player): the next join starts fresh.
             setState(null);
-            setQuery('');
-            setAutoCandidates(null);
-            setAutoSubmitted(false);
-            setAutoError(null);
-            setSpotifyUserId(null);
-            setRemembered(false);
+            resetLobby();
           }
           break;
       }
@@ -123,11 +195,18 @@ export function PlayerApp() {
 
   const onOpen = useCallback(
     (send: (msg: ClientMsg) => void) => {
+      dropUnconfirmed(); // a tap while the connection was down never arrived: the state that follows is the truth
       if (identity) send({ t: 'player:rejoin', code: identity.code, token: identity.token });
+      else if (joinCode.length === 4) send({ t: 'player:peek', code: joinCode });
     },
-    [identity],
+    [identity, joinCode],
   );
   const { send, stalled } = useRoom(onMessage, onOpen);
+
+  // Asks which colours are taken as soon as the code is complete; the server then keeps this phone up to date.
+  useEffect(() => {
+    if (!identity && joinCode.length === 4) send({ t: 'player:peek', code: joinCode });
+  }, [identity, joinCode]);
 
   useEffect(() => {
     if (stalled) setJoining(false); // no answer is coming: let the player try again
@@ -143,20 +222,31 @@ export function PlayerApp() {
   }, [state]);
 
   useEffect(() => {
-    if (!identity || !query.trim()) {
-      setResults([]);
+    const q = query.trim();
+    if (!identity || !q) {
+      setSearch(null);
+      setSearching(false);
       return;
     }
     setSearching(true);
-    const handle = setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(query.trim())}&token=${identity.token}`)
-        .then((r) => r.json())
-        .then((d: { tracks?: TrackInfo[] }) => setResults(d.tracks ?? []))
-        .catch(() => setResults([])) // server unreachable: same empty list as a failed Spotify search
-        .finally(() => setSearching(false));
+    const abort = new AbortController(); // a slow answer to an older text must not replace this one's
+    const handle = setTimeout(async () => {
+      let tracks: TrackInfo[] | null = null;
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&token=${identity.token}`, { signal: abort.signal });
+        if (res.ok) tracks = ((await res.json()) as { tracks: TrackInfo[] }).tracks;
+      } catch {
+        // the server is out of reach: a failed search, never an empty list
+      }
+      if (abort.signal.aborted) return;
+      setSearch({ query: q, tracks });
+      setSearching(false);
     }, 300);
-    return () => clearTimeout(handle);
-  }, [query, identity]);
+    return () => {
+      clearTimeout(handle);
+      abort.abort();
+    };
+  }, [query, identity, searchTry]);
 
   // Runs once per mount: if we've just landed back from the Spotify bounce page, finish
   // the exchange and pull top tracks. completeImport() strips the #code fragment
@@ -195,6 +285,9 @@ export function PlayerApp() {
   }, [remembered, spotifyUserId, state]);
 
   if (!identity) {
+    const taken = roomColours?.code === joinCode ? roomColours.taken : [];
+    // The player's own pick, or the first free colour: also when somebody else joins with that pick first.
+    const colour = joinColour && !taken.includes(joinColour) ? joinColour : (PLAYER_COLOURS.find((c) => !taken.includes(c)) ?? PLAYER_COLOURS[0]);
     return (
       <main className="player join">
         <Brand />
@@ -204,7 +297,7 @@ export function PlayerApp() {
             if (joining) return;
             setError(null);
             setJoining(true);
-            send({ t: 'player:join', code: joinCode.toUpperCase(), name: joinName, colour: joinColour });
+            send({ t: 'player:join', code: joinCode.toUpperCase(), name: joinName, colour });
           }}
         >
           <label>
@@ -226,24 +319,32 @@ export function PlayerApp() {
               onChange={(e) => setJoinName(e.target.value)}
               maxLength={24}
               autoComplete="nickname"
+              autoFocus={joinCode !== ''} // the code came with the QR link, so the name is next
               required
             />
           </label>
-          <div className="colour-grid">
-            {PLAYER_COLOURS.map((c) => (
-              <button
-                type="button"
-                key={c}
-                data-colour={c}
-                className={c === joinColour ? 'swatch-button selected' : 'swatch-button'}
-                onClick={() => setJoinColour(c)}
-                aria-label={c}
-                aria-pressed={c === joinColour}
-              >
-                {c === joinColour ? <Check className="icon" aria-hidden="true" /> : PLAYER_COLOURS.indexOf(c) + 1}
-              </button>
-            ))}
-          </div>
+          <fieldset className="colour-field">
+            <legend>Your colour</legend>
+            <div className="colour-grid">
+              {PLAYER_COLOURS.map((c, i) => (
+                <button
+                  type="button"
+                  key={c}
+                  data-colour={c}
+                  className={c === colour ? 'swatch-button selected' : 'swatch-button'}
+                  onClick={() => setJoinColour(c)}
+                  disabled={taken.includes(c)}
+                  aria-label={taken.includes(c) ? `${colourName(c)}, taken` : colourName(c)}
+                  aria-pressed={c === colour}
+                >
+                  {taken.includes(c) ? 'Taken' : c === colour ? <Check className="icon" aria-hidden="true" /> : i + 1}
+                </button>
+              ))}
+            </div>
+            <p className="colour-name" role="status">
+              {joinColour && joinColour !== colour ? `${colourName(joinColour)} is taken. You have ${colourName(colour)} now.` : colourName(colour)}
+            </p>
+          </fieldset>
           <button className="primary" type="submit" disabled={joining}>
             Join
           </button>
@@ -276,22 +377,32 @@ export function PlayerApp() {
   const submitter = state.players.find((p) => p.id === reveal?.submitterId);
   const result = reveal?.submitterId === state.you.id ? 'own' : reveal?.correctPlayerIds.includes(state.you.id) ? 'yes' : 'no';
   const [ResultIcon, resultText] = RESULTS[result];
+  const guessText = reveal && yourGuessText(reveal, state.players, state.you.id);
+  const others = state.players.filter((p) => p.id !== state.you.id);
+  const isLeader = state.leaderId === state.you.id;
+  const lobby = lobbyStatus(state);
 
   return (
     <main className="player" data-colour={state.you.colour}>
+      <Announcer text={phoneAnnouncement(state, { reveal, revealed, songsComplete, resultText, standingsShown })} />
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
       {state.phase === 'lobby' && (
         <section className="player-lobby card-enter">
-          <p className="you-line">
+          <h1 className="you-line" data-phase-heading tabIndex={-1}>
             <Swatch name={state.you.name} /> {state.you.name}
-          </p>
+          </h1>
+          {state.theme && (
+            <p className="theme-line">
+              Theme <strong>{state.theme}</strong>
+            </p>
+          )}
+          <p>{lobbyTask(state)}</p>
+          <h2>Your songs</h2>
           <ul className="submissions">
             {submissions.map((t) => (
               <li key={t.id}>
-                <span>
-                  {t.name} — {t.artists}
-                </span>
+                <SongText track={t} />
                 {state.mode !== 'top-tracks' && (
                   <button
                     onClick={() => {
@@ -311,6 +422,11 @@ export function PlayerApp() {
             </span>{' '}
             songs added
           </p>
+          {songsComplete && (
+            <p className="all-set">
+              <Check className="icon" aria-hidden="true" /> {allSetText(state)}
+            </p>
+          )}
 
           {autoError && <ErrorBanner onDismiss={() => setAutoError(null)}>{autoError}</ErrorBanner>}
 
@@ -346,27 +462,52 @@ export function PlayerApp() {
                 onChange={(e) => setQuery(e.target.value)}
               />
               {searching && <SkeletonRows count={3} />}
+              {!searching && search?.tracks === null && (
+                <ErrorBanner>
+                  Search did not work.{' '}
+                  <button type="button" className="try-again" onClick={() => setSearchTry((n) => n + 1)}>
+                    Try again
+                  </button>
+                </ErrorBanner>
+              )}
+              <div className="search-status" role="status">
+                {!searching && search?.tracks?.length === 0 && <p className="status-line">No songs found for ‘{search.query}’</p>}
+              </div>
               <ul className="results">
-                {results.map((t) => (
-                  <li key={t.id}>
-                    {t.albumArt && <img src={t.albumArt} alt="" />}
-                    <span>
-                      {t.name} — {t.artists}
-                    </span>
-                    <button
-                      onClick={() => {
-                        if (!submissions.some((s) => s.id === t.id)) setPendingAdds((a) => [...a, t]);
-                        send({ t: 'player:submit', track: t });
-                      }}
-                    >
-                      Add
-                    </button>
-                  </li>
-                ))}
+                {(search?.tracks ?? []).map((t) => {
+                  const added = submissions.some((s) => s.id === t.id);
+                  return (
+                    <li key={t.id}>
+                      {t.albumArt && <img src={t.albumArt} alt="" />}
+                      <SongText track={t} />
+                      {/* aria-disabled, not disabled: the button keeps the keyboard focus after the press. */}
+                      <button
+                        className={added ? 'added' : undefined}
+                        aria-disabled={added}
+                        onClick={() => {
+                          if (added) return;
+                          setPendingAdds((a) => [...a, t]);
+                          send({ t: 'player:submit', track: t });
+                        }}
+                      >
+                        {added && <Check className="icon" aria-hidden="true" />} {added ? 'Added' : 'Add'}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
-          <p className="roster-heading">Songs added:</p>
+          {isLeader && (
+            <div className="leader-panel">
+              <p>You are the game leader: start the game and move it on from this phone.</p>
+              {!lobby.ready && <p className="status-line pulsing">{lobby.text}</p>}
+              <LeaderButton key="start" ready={lobby.ready} primary={lobby.ready} onPress={() => send({ t: 'player:start' })}>
+                Start game
+              </LeaderButton>
+            </div>
+          )}
+          <h2>Players</h2>
           <ul className="roster">
             {state.players.map((p) => (
               <li key={p.id} data-colour={p.colour}>
@@ -374,6 +515,7 @@ export function PlayerApp() {
                 <span className="num">
                   {p.submittedCount}/{state.songsPerPlayer}
                 </span>
+                {p.id === state.leaderId && <span className="leader-tag">Game leader</span>}
               </li>
             ))}
           </ul>
@@ -382,62 +524,111 @@ export function PlayerApp() {
 
       {state.phase === 'playing' && state.round && (
         <section className="player-playing card-enter">
-          {state.round.track.albumArt && <img className="album-art" src={state.round.track.albumArt} alt="" />}
-          <h2>{state.round.track.name}</h2>
-          <p>{state.round.track.artists}</p>
+          <p className="round-line">
+            <span>
+              Round <span className="num">{state.round.index + 1}</span> of <span className="num">{state.round.total}</span>
+            </span>
+            {secondsLeft !== null && (
+              <span className="time-left">
+                <Timer className="icon" aria-label="Time left" /> <span className="num">{secondsLeft} s</span>
+              </span>
+            )}
+          </p>
+          <div className="now-playing">
+            {state.round.track.albumArt && <img className="album-art" src={state.round.track.albumArt} alt="" />}
+            <div>
+              <h2 data-phase-heading tabIndex={-1}>
+                {state.round.track.name}
+              </h2>
+              <p>{state.round.track.artists}</p>
+            </div>
+          </div>
           {state.round.isYours ? (
             <p className="your-turn">This one&apos;s yours, so sit tight.</p>
           ) : (
             <>
               <p className="prompt">Who added this?</p>
-              <div className="guess-grid">
-                {state.players
-                  .filter((p) => p.id !== state.you.id)
-                  .map((p) => (
-                    <button
-                      key={p.id}
-                      data-colour={p.colour}
-                      className={yourGuessId === p.id ? 'guess selected' : 'guess'}
-                      disabled={!!yourGuessId}
-                      onClick={() => {
-                        setPendingVote({ roundIndex: state.round?.index ?? -1, guessId: p.id });
-                        send({ t: 'player:vote', guessId: p.id });
-                      }}
-                    >
-                      <Swatch name={p.name} /> <span className="guess-name">{p.name}</span>
-                      {yourGuessId === p.id && <Check className="icon" aria-hidden="true" />}
-                    </button>
-                  ))}
+              <div className="guess-grid" data-many={others.length > 4 || undefined}>
+                {others.map((p) => (
+                  <button
+                    key={p.id}
+                    data-colour={p.colour}
+                    className={yourGuessId === p.id ? 'guess selected' : 'guess'}
+                    aria-pressed={yourGuessId === p.id}
+                    aria-disabled={!!yourGuessId} // not disabled: the chosen button keeps the keyboard focus
+                    onClick={() => {
+                      if (yourGuessId) return;
+                      setPendingVote({ roundIndex: state.round?.index ?? -1, guessId: p.id });
+                      send({ t: 'player:vote', guessId: p.id });
+                    }}
+                  >
+                    <Swatch name={p.name} /> <span className="guess-name">{p.name}</span>
+                    {yourGuessId === p.id && <Check className="icon" aria-hidden="true" />}
+                  </button>
+                ))}
               </div>
             </>
           )}
-          <p className="status-line pulsing">
-            <span className="num">
-              {state.round.votedCount}/{state.round.expectedVoters}
-            </span>{' '}
-            voted
-          </p>
+          <div className="vote-line">
+            {/* Only once the server has the vote: before that it can still come too late. */}
+            {state.round.yourGuessId && (
+              <p className="answer-locked">
+                <Check className="icon" aria-hidden="true" /> Answer locked
+              </p>
+            )}
+            <p className="status-line pulsing">
+              <span className="num">
+                {state.round.votedCount}/{state.round.expectedVoters}
+              </span>{' '}
+              voted
+            </p>
+          </div>
+          {isLeader && (
+            <LeaderButton key={`reveal-${state.round.index}`} ready primary={false} onPress={() => send({ t: 'player:reveal' })}>
+              Reveal the answer
+            </LeaderButton>
+          )}
         </section>
       )}
 
       {state.phase === 'reveal' && reveal && (
         <section className="player-reveal">
-          <h2>{reveal.track.name}</h2>
+          <h2 data-phase-heading tabIndex={-1}>
+            {reveal.track.name}
+          </h2>
           <p>{reveal.track.artists}</p>
-          <div className="reveal-card" data-result={result}>
-            <AddedBy player={submitter} />
-            <p className={`you-scored ${result}`}>
-              <ResultIcon className="icon" aria-hidden="true" /> {resultText}
-            </p>
-          </div>
-          <p className="your-score">Your score: <span className="num">{state.you.score}</span></p>
+          {revealed ? (
+            <>
+              <div className="reveal-card" data-result={result}>
+                <AddedBy player={submitter} />
+                <p className={`you-scored ${result}`}>
+                  <ResultIcon className="icon" aria-hidden="true" /> {resultText}
+                </p>
+                {guessText && <p className="your-guess">{guessText}</p>}
+              </div>
+              <p className="your-score">Your score: <span className="num">{state.you.score}</span></p>
+            </>
+          ) : (
+            <p className="reveal-card suspense">It was added by</p>
+          )}
+          <EndReason reason={reveal.endReason} />
+          {isLeader && (
+            <LeaderButton key={`next-${reveal.index}`} ready={revealed} primary onPress={() => send({ t: 'player:next' })}>
+              {reveal.isLastRound ? 'See final scores' : 'Play next song'}
+            </LeaderButton>
+          )}
         </section>
       )}
 
       {state.phase === 'finished' && (
-        <section className="player-finished card-enter">
-          <h1>Final Scores</h1>
-          <Leaderboard players={state.players} />
+        <section className="card-enter">
+          <h1 data-phase-heading tabIndex={-1}>
+            Final Scores
+          </h1>
+          <Leaderboard players={state.players} youId={state.you.id} />
+          <p className="your-place finale" style={{ '--step': lastStep(state.players) } as CSSProperties}>
+            {placeText(state.players, state.you.id)}
+          </p>
         </section>
       )}
     </main>

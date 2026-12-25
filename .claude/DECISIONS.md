@@ -9,6 +9,44 @@ storage shape, an accepted trade-off, or anything you had to argue yourself out 
 
 ---
 
+## ADR-011 — A game leader's phone, votes in the open after a round, and a time to answer
+
+- **Decision:** (owner, 2026-12-25) the host can name one player as game leader, whose phone may send
+  `player:start`, `player:reveal` and `player:next` (SS-F11). The `Reveal` carries who picked whom
+  (SS-F03). A fourth reason ends a round: `time-up`, from the room option "Time to answer", off by default
+  (SS-F04). A phone with the room code hears which colours are taken before it joins (SS-U10).
+- **Context:** every game button was on the laptop beside the TV, while the host plays from the couch. One
+  guest who does not vote held up the room for a whole song. The wrong guesses, the best part to talk
+  about, were thrown away. The second guest always met "That colour is taken".
+- **Consequence:** the authorization model has a third level between host and player. It rests on the
+  player's own seat, so it needs no new secret, and it covers the running game only: rooms, seats, End game
+  and the Spotify token still need the host cookie and a loopback source. Votes leave the server in one
+  place, after the round. The clock starts with the first note and gives no points for speed.
+- **Rejected:** letting a leader's phone send `host:*` messages (one missed check would open the whole
+  host); every phone as leader (one tap ends the round for all); moving the job during a game (the laptop can
+  always take over); names with the taken colours (nobody needs them to choose); a dropped message for a theme
+  that is too long (the Create room form would wait forever).
+
+---
+
+## ADR-010 — One room for a whole evening, and an answer that waits for everybody
+
+- **Decision:** a finished game is no longer the end of a room (owner, 2026-12-25, SS-F02). The host gets
+  Play again (same room, same players, empty scores and songs), New room and End game. The next song can
+  start by itself (SS-F05). The server sends the wait before an answer with the `Reveal`, and the TV and the
+  phones show it together (SS-U05). A finished game has a recap with four awards (SS-F09).
+- **Context:** a second game needed a restart, a new Spotify login and a new join from every guest. The
+  phones showed the answer at once, so a wait on the TV alone would have been spoiled by the phones.
+- **Consequence:** `finished → lobby` is a legal move, so a phone clears its own lobby state on it. The
+  recap names who added each song, only in `HostState` and only when the phase is `finished`. A phone
+  player who reads the raw messages sees the answer 1.5 s early; voting is closed by then.
+- **Rejected:** a second server message at the moment of the answer (one more timer to keep right when the
+  host moves on, and the same result on a home network); a hard stop for End game (it would drop the song
+  the room just guessed); a key or remote press for Play again (one press by accident clears the results);
+  saving the setlist as a Spotify playlist (it writes to the host's account).
+
+---
+
 ## ADR-009 — The host can remove a lobby player, and a song length needs 1 second
 
 - **Decision:** the owner chose a "Remove" button for the host and a lower limit of 1 s for a song

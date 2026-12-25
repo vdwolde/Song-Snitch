@@ -34,6 +34,7 @@ A row imports only from rows above it. The client imports only from `shared/`.
 | Helpers | `shared/top-tracks.ts`, `server/config.ts` | The top-tracks picker; the listening port. |
 | Spotify | `server/spotify.ts` | The only server file that knows a Spotify URL: PKCE auth, token refresh, search, play/pause. |
 | Network guard | `server/net.ts` | LAN/loopback checks, cookies, the LAN URL. |
+| Recap | `server/recap.ts` | Pure: the setlist and the awards from the rounds that played. `game.ts` calls it when a game finishes. |
 | Game state | `server/game.ts` | The one `Room`: `lobby → playing → reveal → finished`, scoring, round end. The only writer of game state. |
 | Transport | `server/client-msg.ts`, `server/ws.ts`, `server/routes.ts` | Shape check of each client message; socket identity, dispatch, broadcast; HTTP routes. Call `game.ts`, hold no game state. |
 | Bootstrap | `server/index.ts` | Wires everything above and binds the port. |
@@ -49,8 +50,8 @@ Single Node process, single event loop. **One `Room`, held in a module-level var
 `server/game.ts` — not a `Map<code, Room>`.** One host, one Premium account, one set of
 speakers; two concurrent rooms would fight over the same playback device. See ADR-001.
 
-The one real race: three round-end triggers (all connected non-submitters voted, the
-track finished, the host tapped Skip) can arrive in the same tick or interleave across an
+The one real race: four round-end triggers (all connected non-submitters voted, the
+track finished, the time to answer ran out, the host or game leader revealed the answer) can arrive in the same tick or interleave across an
 `await`. `endRound()` is synchronous through the phase flip and the broadcast, so only
 whichever trigger arrives first has any effect — every later one sees `round.endReason`
 already set and no-ops.
@@ -73,7 +74,8 @@ already set and no-ops.
    from either the SDK (client) or the server's own timer; whichever end trigger wins
    calls `endRound()`, which scores, builds the one `Reveal`, and pauses playback.
 7. **Finish** — `nextRound()` past the last round sets `phase: 'finished'`; clients render
-   the leaderboard from the roster's `score` field already broadcast throughout.
+   the leaderboard from the roster's `score` field already broadcast throughout. The host also gets the
+   `recap`. `playAgain()` reopens the lobby of the same room; `closeRoom()` removes the room.
 
 ## Where does a new file go?
 

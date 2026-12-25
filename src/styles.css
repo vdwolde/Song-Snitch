@@ -1,4 +1,4 @@
-/* Song Snitch: vdWolde Brand Guide v1.1, signal Amber, glow High (large display type, vivid
+/* Song Snitch: vdWolde Brand Guide v1.3, signal Amber, glow High (large display type, vivid
    player colours, a game shown on shared screens). Tokens, fonts and the backlight come from
    src/brand/ (loaded before this file in main.tsx); this file holds only the app's own layout
    and the shadcn bridge. Dark Mode is the default, Light Mode follows the system. */
@@ -7,7 +7,11 @@
   /* Dark ink for any label that sits on a vivid fill (signal or player colour), in both modes. */
   --ink: var(--neutral-dark-ground);
 
-  /* The 8 player colours: the guide's vivid signal set plus lime from its free colours.
+  /* The beat of the last screen: every step of the final standings and the awards waits this long.
+     src/standings.ts has the same number (FINALE_STEP_MS): the screen reader waits for the winner too. */
+  --finale-step: 400ms;
+
+  /* The 8 player colours: the guide's vivid signal colours (violet uses its UI fill).
      Names live in shared/types.ts, hex values live only in src/brand/tokens.css. */
   --c-pink: var(--signal-pink-vivid);
   --c-orange: var(--signal-orange-vivid);
@@ -16,7 +20,7 @@
   --c-green: var(--signal-green-vivid);
   --c-sky: var(--signal-sky-vivid);
   --c-violet: var(--signal-violet-ui-fill);
-  --c-lime: var(--free-lime);
+  --c-lime: var(--signal-lime-vivid);
 
   /* --- shadcn bridge ----------------------------------------------------------------
      Maps shadcn/ui's semantic token names onto the brand tokens, instead of the generic
@@ -39,7 +43,7 @@
   --destructive: var(--danger);
   --border: var(--edge);
   --input: var(--control-edge);
-  --ring: var(--signal);
+  --ring: var(--signal-ring);
 }
 
 [data-colour='pink'] {
@@ -84,8 +88,9 @@ html:has(main.host) {
 }
 
 body {
+  display: flow-root; /* keeps the footer's margin inside: on a long page the glow stopped 24 px above the bottom */
   margin: 0;
-  min-height: 100vh;
+  min-height: 100svh; /* 100vh is the height without the phone's toolbar: a short page would scroll */
   color: var(--text);
   font-family: var(--font-body);
 }
@@ -113,6 +118,21 @@ p {
   height: 1.15em;
   flex: none;
   vertical-align: -0.2em;
+}
+
+/* For a screen reader only (ui.tsx Announcer). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A new screen puts the focus on its heading. Nothing can be pressed there, so it shows no ring. */
+[data-phase-heading]:focus {
+  outline: none;
 }
 
 .brand {
@@ -173,6 +193,15 @@ p {
   background: transparent;
   border-color: transparent;
 }
+.error a {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.error:has(> span > button) {
+  align-items: center; /* the button makes the line higher than the icon */
+}
 main > .error {
   margin-bottom: var(--space-16);
 }
@@ -215,22 +244,29 @@ a.button.primary {
   background: var(--signal-ui);
   border-color: transparent;
 }
-button:active:not(:disabled),
-a.button:active {
-  transform: translateY(1px);
-}
 @media (hover: hover) {
   button:hover:not(:disabled),
   a.button:hover {
-    background: var(--raised);
+    background: var(--state-hover);
   }
   button.primary:hover:not(:disabled),
   a.button.primary:hover {
-    background: color-mix(in srgb, white 14%, var(--signal-ui));
+    background: var(--signal-hover);
   }
 }
+button:active:not(:disabled),
+a.button:active {
+  background: var(--state-pressed);
+  transform: translateY(1px);
+}
+button.primary:active:not(:disabled),
+a.button.primary:active {
+  background: var(--signal-pressed);
+}
 button:disabled {
-  opacity: 0.45;
+  color: var(--text-subtle);
+  background: var(--raised);
+  border-color: var(--edge);
   cursor: not-allowed;
 }
 a.button {
@@ -284,25 +320,25 @@ label {
   border-radius: var(--radius-pill);
   animation: rise-in var(--duration-base) var(--ease-enter) backwards;
 }
-:is(.roster, .leaderboard) li:nth-child(2) {
+.roster li:nth-child(2) {
   animation-delay: 40ms;
 }
-:is(.roster, .leaderboard) li:nth-child(3) {
+.roster li:nth-child(3) {
   animation-delay: 80ms;
 }
-:is(.roster, .leaderboard) li:nth-child(4) {
+.roster li:nth-child(4) {
   animation-delay: 120ms;
 }
-:is(.roster, .leaderboard) li:nth-child(5) {
+.roster li:nth-child(5) {
   animation-delay: 160ms;
 }
-:is(.roster, .leaderboard) li:nth-child(6) {
+.roster li:nth-child(6) {
   animation-delay: 200ms;
 }
-:is(.roster, .leaderboard) li:nth-child(7) {
+.roster li:nth-child(7) {
   animation-delay: 240ms;
 }
-:is(.roster, .leaderboard) li:nth-child(8) {
+.roster li:nth-child(8) {
   animation-delay: 280ms;
 }
 
@@ -321,7 +357,8 @@ label {
   margin-bottom: var(--space-8);
   font-size: 1.1rem;
   font-weight: 600;
-  animation: rise-in var(--duration-base) var(--ease-enter) backwards;
+  /* From the last place up, the winner at the end. */
+  animation: rise-in var(--duration-base) var(--ease-enter) calc(var(--step, 0) * var(--finale-step)) backwards;
 }
 .leaderboard li .num {
   margin-left: auto;
@@ -330,9 +367,16 @@ label {
   border-color: var(--signal-ui);
   border-width: 2px;
   font-size: 1.3rem;
-  animation:
-    rise-in var(--duration-base) var(--ease-enter) backwards,
-    pop-in var(--duration-slow) var(--ease-enter) 0.15s backwards;
+  animation-name: pop-in;
+  animation-duration: var(--duration-slow);
+}
+.you-tag {
+  flex: none; /* beside a long name it would break into Yo and u */
+  padding: 0.1rem 0.5rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-pill);
 }
 .leaderboard .trophy {
   color: var(--signal-text);
@@ -378,8 +422,33 @@ label {
   }
 }
 
+/* The host's stage waits for the answer: the light runs past every player alike, so it hints at nobody. */
+@keyframes spotlight {
+  0%,
+  45%,
+  100% {
+    border-color: var(--edge);
+    background: var(--surface);
+  }
+  20% {
+    border-color: var(--signal-ui);
+    background: color-mix(in srgb, var(--signal) var(--selected-tint), var(--surface));
+  }
+}
+
 .card-enter {
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
+}
+.finale {
+  animation: pop-in var(--duration-slow) var(--ease-enter) calc(var(--step, 0) * var(--finale-step)) backwards;
+}
+/* "It was added by": both screens hold the answer back together. */
+.suspense::after {
+  content: '…';
+  animation: pulse-dot 0.5s ease-in-out infinite;
+}
+.end-reason {
+  margin: 0;
 }
 
 /* ---------- Host screen: a shared display read from across the room ---------- */
@@ -392,56 +461,240 @@ label {
   text-align: center;
   font-size: 1.15rem;
 }
+/* The screens with a stage use the whole width of a TV. */
+.host:has(> :is(.host-lobby, .host-stage, .host-finished)) {
+  max-width: 78rem;
+}
 .host-lobby,
 .host-auth,
 .host-create,
-.host-playing,
-.host-reveal,
+.host-stage,
 .host-finished {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-16);
 }
-.host-lobby {
-  gap: 1.25rem;
-}
 /* The Connect screen is the first thing a room sees: centre it in the viewport instead of leaving an empty band
-   below it. The reserve is for the "By vdWolde" footer under <main>: 48px of margins and one line that grows
+   below it, and keep the Create room form in the same place. The reserve is for the "By vdWolde" footer under <main>: 48px of margins and one line that grows
    with the host's root size. */
-.host-auth {
+.host-auth,
+.host-create {
   min-height: calc(100dvh - max(80px, 48px + 1.5rem));
   justify-content: center;
+}
+.host-create {
+  min-height: calc(100dvh - 2 * var(--space-32) - max(80px, 48px + 1.5rem)); /* it sits inside <main>'s own padding */
 }
 /* Loading and Connecting stand where the Connect screen stands, not against the top edge. */
 .host.status-line {
   padding-top: 40dvh;
 }
+/* --- Lobby: the invitation on the left, the seats that fill up on the right --- */
+.lobby-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-32);
+  width: 100%;
+  text-align: left;
+}
+.invite,
+.lobby-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+.host .invite-title {
+  margin: 0;
+  font: var(--type-display-s);
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  letter-spacing: -0.02em;
+}
 .room-code-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-16);
+  margin: 0;
+  padding: var(--space-16) var(--space-24);
+  color: var(--text-muted);
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--radius-card);
-  padding: var(--space-24) var(--space-48);
 }
-.room-code-card .room-code {
+.room-code {
   font: var(--type-display);
-  font-size: clamp(3.5rem, 14vw, 6.5rem);
+  font-size: clamp(3rem, 7vw, 5.5rem);
   letter-spacing: 0.1em;
-  margin: 0 0 var(--space-8);
+  white-space: nowrap;
   color: var(--signal-text);
 }
-.room-code-card .lan-url {
-  overflow-wrap: normal; /* a URL to type stays on one line; the card grows */
-  color: var(--text-muted);
-  font-size: 1.2rem;
-  margin: 0;
+.invite-how {
+  display: flex;
+  flex-wrap: wrap; /* in a narrow window the steps go below the QR code */
+  align-items: center;
+  gap: var(--space-24);
 }
 .host .qr {
-  width: min(15rem + var(--space-16), max(36dvh, 11rem)); /* a short screen still shows Start game */
-  image-rendering: pixelated;
+  flex: none;
+  width: min(15rem, max(34dvh, 11rem)); /* a short screen still shows Start game */
+  aspect-ratio: 1;
   border-radius: var(--radius-card);
-  background: white;
-  padding: var(--space-8);
+}
+.invite-steps {
+  flex: 1 1 14rem;
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+}
+.invite-steps li {
+  position: relative;
+  padding-left: 1.75rem;
+  counter-increment: step;
+}
+.invite-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--signal-text);
+}
+.seats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+}
+.seat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 4.5rem;
+  padding: var(--space-8) var(--space-12);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-card);
+}
+.seat:not(.free) {
+  animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
+}
+.seat.free {
+  justify-content: center;
+  color: var(--text-muted);
+  background: transparent;
+  border-style: dashed;
+}
+/* The help card takes the height of two rows: Start game stays on a 1280 x 720 screen. */
+.help-card ~ .seats .free:nth-child(n + 5) {
+  display: none;
+}
+.seat .swatch {
+  font-size: 1.4rem;
+  border-radius: 8px;
+}
+.seat-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.seat-name {
+  display: block;
+  font-weight: 600;
+}
+.seat-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.35em;
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+.seat-done {
+  color: var(--ok-text);
+}
+.seat-offline {
+  white-space: nowrap;
+  color: var(--warn-text);
+}
+.seat .remove-player {
+  flex: none;
+  width: 2.5rem;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border-color: transparent;
+}
+.host .theme-line {
+  margin: 0;
+}
+.host .theme-line strong {
+  font-size: 1.5rem; /* the type roles are in px and do not grow with the TV */
+}
+.leader-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8); /* as the seats above, so the edges line up */
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.leader-picker strong {
+  color: var(--text);
+}
+.lobby-side > p {
+  margin: 0;
+  text-align: center;
+  color: var(--text); /* as in .host-actions */
+}
+.lobby-side > .lobby-status.ready {
+  font-weight: 600;
+  color: var(--ok-text);
+}
+/* Spotify setup and "no phone yet" (host-help.tsx): a list of things to do, so it reads left to right. */
+.help-card {
+  width: 100%;
+  max-width: 42rem;
+  padding: var(--space-16) var(--space-24);
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-card);
+}
+.lobby-side .help-card {
+  max-width: none; /* as wide as the seats below it */
+}
+.host .help-card h2 {
+  font-size: 1.25rem;
+}
+/* The recipe's code size is in px and does not grow with the TV. */
+.help-card code {
+  font-size: 1rem;
+}
+.help-card :is(ol, ul) {
+  list-style: revert; /* Tailwind's preflight removes the numbers */
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.help-card li + li {
+  margin-top: var(--space-8);
+}
+.help-card a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.copy-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
 }
 .host .round-counter {
   white-space: nowrap;
@@ -452,7 +705,7 @@ label {
   border: 1px solid var(--edge);
   border-radius: var(--radius-pill);
 }
-:is(.host-playing, .host-reveal, .host-finished) > * {
+.host-finished > * {
   margin-top: 0;
   margin-bottom: 0;
 }
@@ -467,33 +720,236 @@ label {
 .host-bar .brand {
   margin-bottom: 0;
 }
-.track-card {
+.host-tools,
+.host-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.host-actions {
+  justify-content: center;
+  min-height: 3rem; /* the primary button is taller: nothing moves when it comes in */
+}
+.host-actions p {
+  margin: 0;
+  color: var(--text); /* this row can stand in the glow, where the muted text gets too faint */
+}
+/* --- The song's screen, from the first note to the answer. The cover, the title and the counter keep their
+   place; only the headline changes, so its box already has the height of the answer. --- */
+.stage {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-32);
+  width: 100%;
+  text-align: left;
+}
+.stage .album-art {
+  flex: none;
+  width: min(40dvh, 34vw);
+}
+.stage-info {
+  flex: 1;
+  min-width: 0;
+}
+.stage-info h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* a very long title must not push the players off the screen */
+  overflow: hidden;
+  margin: var(--space-16) 0 0;
+  line-height: 1.2; /* holds a g or a p; padding would show the top of a third line */
+}
+.stage-artists {
+  margin: 0;
+  color: var(--text-muted);
+}
+.stage-headline {
+  display: flex;
+  align-items: center;
+  min-height: 8.5rem;
+}
+.stage-meta {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  min-height: 4.5rem;
+  margin-top: var(--space-12);
+}
+.answer-card {
+  width: 100%;
+  padding: var(--space-12) var(--space-24);
+  color: var(--ink);
+  background: var(--player-colour, var(--raised));
+  border-radius: var(--radius-card);
+  animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
+}
+.answer-label {
+  margin: 0;
+  font-weight: 600;
+}
+.answer-name {
+  margin: 0;
+  font: var(--type-display-s);
+  font-size: clamp(2.5rem, 6vw, 4.5rem); /* the largest text of the evening */
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+/* A name of 24 letters on one line: on two, Play next song falls below a 1280 x 720 screen. */
+.answer-name[data-long] {
+  font-size: clamp(2rem, 4.2vw, 3.25rem);
+}
+.answer-card .swatch {
+  font-size: 0.55em;
+  color: var(--player-colour);
+  background: var(--ink);
+  border-radius: 0.25em;
+}
+.host .time-left {
+  margin: 0;
+  font-size: 1.5rem;
+}
+/* Who picked whom: one block per picked player, with the tiles of the voters after the name. */
+.guess-groups {
+  font-size: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+}
+.guess-groups li {
+  display: flex; /* one row per block: with 8 players Play next song stays on a 1280 x 720 screen */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  line-height: 1.4;
+  background: var(--surface);
+  border: 1px solid var(--player-colour, var(--edge));
+  border-radius: var(--radius-control);
+  animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
+}
+.guess-groups p {
+  margin: 0;
+}
+.guess-groups .icon {
+  margin-left: var(--space-4);
+  color: var(--ok-text);
+}
+.guess-voters {
+  position: relative; /* holds the hidden names */
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.guess-voters .swatch {
+  font-size: 1em; /* the only visible name of a voter, so it reads from the couch */
+}
+.song-progress {
   display: flex;
   align-items: center;
   gap: var(--space-16);
+  min-height: 1.75rem;
+  color: var(--text-muted);
+}
+.song-progress progress {
+  flex: 1;
+  min-width: 0;
+  height: 0.6rem;
+  appearance: none;
+  overflow: hidden;
+  background: var(--edge);
+  border: 0;
+  border-radius: var(--radius-pill);
+}
+.song-progress progress::-webkit-progress-bar {
+  background: transparent;
+}
+.song-progress progress::-webkit-progress-value {
+  background: var(--signal-ui);
+  border-radius: var(--radius-pill);
+}
+.song-progress progress::-moz-progress-bar {
+  background: var(--signal-ui);
+  border-radius: var(--radius-pill);
+}
+.votes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin: 0;
+  color: var(--text-muted);
+}
+.vote-dots {
+  display: inline-flex;
+  gap: var(--space-8);
+}
+.vote-dot {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--control-edge);
+  border-radius: 50%;
+}
+.vote-dot.in {
+  background: var(--text);
+  border-color: var(--text);
+}
+.score-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-12);
   width: 100%;
-  padding: var(--space-16) var(--space-24);
-  text-align: left;
+  margin: 0;
+  padding: 0;
+}
+.score-tiles li {
+  position: relative;
+  display: flex;
+  flex: 1 1 7.5rem;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 12rem;
+  padding: var(--space-12) var(--space-8);
+  line-height: 1.2;
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--radius-card);
 }
-.track-card h2,
-.track-card p {
-  margin: 0;
+.score-tiles[data-suspense] li {
+  animation: spotlight 1s linear calc(var(--step, 0) * 110ms) infinite;
 }
-.track-card p {
-  color: var(--text-muted);
+.score-tiles .swatch {
+  font-size: 1.6rem;
+  border-radius: 10px;
 }
-.track-card .album-art {
-  flex: none;
-  width: 6rem;
-  height: 6rem;
+.tile-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* one word of 24 letters must not push the buttons off the screen */
+  overflow: hidden;
+  font-size: 1rem; /* a name of 24 letters keeps to two lines beside 7 others */
+  font-weight: 600;
+}
+.tile-score {
+  margin-top: auto;
+  font-size: 1.75rem;
+}
+/* Over the tile, beside the score: no tile grows when the points come in. */
+.tile-gain {
+  position: absolute;
+  right: var(--space-4);
+  bottom: calc(var(--space-12) + 0.2rem); /* on the baseline of the score */
+  font-size: 1rem;
+  color: var(--ok-text);
+  animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
 }
 .host-question {
-  margin: var(--space-8) 0 var(--space-16);
+  margin: 0;
   font: var(--type-display-s);
-  font-size: clamp(2.25rem, 8vw, 4.5rem);
+  font-size: clamp(2.25rem, 5vw, 4rem);
   letter-spacing: -0.02em;
 }
 .host-question .accent {
@@ -509,34 +965,294 @@ label {
   font-size: clamp(2.25rem, 8vw, 3.5rem);
   letter-spacing: -0.02em;
 }
-.host .roster {
+
+/* --- Create room --- */
+.host-create .brand,
+.host-create > p {
   margin: 0;
-  justify-content: center;
-  font-size: 1.2rem;
 }
-.host-create label {
-  white-space: nowrap; /* "Mode" must not break beside the full-width select */
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-}
-.host-create input {
-  width: 5rem;
-}
-.host .leaderboard {
-  width: min(100%, 30rem); /* a column as wide as the longest name leaves no room between it and its score */
+.host-create form {
+  display: grid;
+  gap: var(--space-16); /* Create room stays on a 1280 x 720 screen */
+  width: min(100%, 42rem);
   text-align: left;
 }
-
-/* The host's "Remove" sits inside the player's pill; its question is a native dialog. */
-.roster .remove-player {
-  min-height: 2rem;
-  margin-left: var(--space-8);
-  padding: 0 var(--space-12);
-  font-size: 0.8em;
-  white-space: nowrap;
-  border-radius: var(--radius-pill);
+.host-create fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
+.host-create legend {
+  margin-bottom: var(--space-8);
+  padding: 0;
+  font-weight: 600;
+}
+.host-create label {
+  margin: 0;
+  cursor: pointer;
+}
+.host-create input {
+  flex: none;
+  padding: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--signal-ui);
+}
+.mode-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-12);
+}
+.song-counts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.choice {
+  background: var(--surface);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-card);
+}
+@media (hover: hover) {
+  .choice:hover {
+    background: var(--state-hover);
+  }
+}
+.choice:has(:checked) {
+  background: color-mix(in srgb, var(--signal) var(--selected-tint), var(--surface));
+  border-color: var(--ring);
+}
+.mode-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  align-content: start;
+  padding: var(--space-16);
+}
+.mode-name {
+  font-weight: 600;
+}
+.mode-fact {
+  grid-column: 2;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.song-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: 3rem;
+}
+.answer-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.theme-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.host-create .theme-input {
+  flex: 1 1 16rem;
+  width: auto;
+  height: auto;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.auto-next {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+/* --- Final Scores: the standings climb to the winner, then the awards come in (--step, src/ui.tsx) --- */
+.finale-grid {
+  display: grid;
+  grid-template: 'winner list' auto 'awards list' 1fr / minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-24) var(--space-32);
+  width: 100%;
+  text-align: left;
+}
+.winner-block {
+  grid-area: winner;
+  text-align: center;
+}
+.winner-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+}
+.winner-tiles .swatch {
+  width: 6rem;
+  height: 6rem;
+  font-size: 3rem;
+  border-radius: 1.25rem;
+}
+.winner-block[data-many] .swatch {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.75rem;
+  border-radius: 0.75rem;
+}
+.winner-name {
+  margin: var(--space-12) 0 0;
+  font: var(--type-display-s);
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.02em;
+}
+.winner-block[data-many] .winner-name {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.winner-line {
+  margin: 0;
+  color: var(--text-muted);
+}
+.host .leaderboard {
+  grid-area: list;
+  margin: 0;
+}
+.host .leaderboard li {
+  padding-block: var(--space-8);
+}
+.awards {
+  grid-area: awards;
+  margin: 0;
+  padding: 0;
+}
+.awards li {
+  display: flex;
+  flex-wrap: wrap; /* long names on a tie go below the title: in a grid they squeezed it to one letter per line */
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-16);
+  padding: var(--space-8) 0;
+  line-height: 1.4;
+  border-top: 1px solid var(--edge);
+}
+.host .awards h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: 0;
+}
+.award-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  margin: 0;
+  font-weight: 600;
+}
+.award-why {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text); /* on the glow at the bottom edge the muted text gets too faint */
+}
+.setlist {
+  width: 100%;
+  text-align: left;
+}
+.setlist summary {
+  width: fit-content;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+.setlist ol {
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-card);
+}
+.setlist li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+}
+.setlist li + li {
+  border-top: 1px solid var(--edge);
+}
+.setlist-song,
+.setlist-facts {
+  display: grid;
+  flex: 1;
+  line-height: 1.4;
+}
+.setlist-song a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.setlist-song a + span,
+.setlist-facts {
+  color: var(--text-muted);
+}
+.setlist-facts {
+  flex: none;
+  text-align: right;
+}
+
+@media (width < 40rem) {
+  .setlist li {
+    flex-wrap: wrap;
+  }
+  .setlist-facts {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+@media (width < 56rem) {
+  .lobby-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finale-grid {
+    grid-template: 'winner' auto 'list' auto 'awards' auto / minmax(0, 1fr);
+  }
+  .stage {
+    flex-direction: column;
+    align-items: center;
+  }
+  .stage-info {
+    width: 100%;
+  }
+}
+
+/* A 1280 x 720 screen: the answer with 8 long names, 5 guess groups and a two-line title still shows Play next song. */
+@media (height < 48rem) {
+  .host {
+    padding-top: max(var(--space-16), env(safe-area-inset-top));
+  }
+  .stage-info h2 {
+    margin-top: var(--space-8);
+  }
+  .stage-meta {
+    margin-top: var(--space-4);
+  }
+  .score-tiles li {
+    padding-block: var(--space-8);
+  }
+  .tile-gain {
+    bottom: calc(var(--space-8) + 0.2rem);
+  }
+  .host + .app-footer {
+    margin-bottom: var(--space-4);
+  }
+}
+
+/* A question before something is gone for good is a native dialog. */
 .confirm {
   margin: auto; /* the Tailwind reset removes the dialog's own centring */
   width: min(24rem, 100% - 2 * var(--space-16));
@@ -567,11 +1283,6 @@ label {
   padding: var(--space-24) var(--space-32);
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
 }
-.host .reveal-card .reveal-answer {
-  margin: 0;
-  font-size: clamp(1.3rem, 4vw, 1.8rem);
-  font-weight: 700;
-}
 .reveal-who {
   display: inline-block; /* name and tile move to the next line together, and still wrap when too long for one */
 }
@@ -591,11 +1302,24 @@ label {
   flex-direction: column;
   gap: var(--space-8);
 }
+.player .colour-field {
+  min-width: 0;
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  border: 0;
+}
+.player .colour-field legend {
+  padding: 0;
+}
 .player .colour-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-8);
   margin: var(--space-8) 0;
+}
+.player .colour-name {
+  margin: 0;
+  font-weight: 600;
 }
 .swatch-button {
   width: 100%;
@@ -610,6 +1334,13 @@ label {
 }
 .swatch-button.selected {
   border-color: var(--text);
+}
+/* A taken colour keeps its edge, so the grid still reads as the same 8 colours. */
+.swatch-button:disabled {
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px dashed var(--player-colour);
+  font: 600 0.875rem/1 var(--font-body);
 }
 @media (hover: hover) {
   button.swatch-button:hover:not(:disabled) {
@@ -630,8 +1361,110 @@ label {
 .player ul:empty {
   position: absolute; /* an empty list takes no gap, and stays in the accessibility tree */
 }
-.player .album-art {
-  margin-bottom: var(--space-12);
+.you-line {
+  margin: 0;
+  font: var(--type-heading-2);
+  letter-spacing: -0.01em;
+}
+.player-lobby h2 {
+  margin: var(--space-12) 0 0;
+  font: var(--type-heading-3);
+}
+.player-lobby p {
+  margin: 0;
+}
+.theme-line {
+  padding: var(--space-12) var(--space-16);
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--signal-ui);
+  border-radius: var(--radius-card);
+}
+.theme-line strong {
+  display: block;
+  font: var(--type-heading-2);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.all-set,
+.answer-locked {
+  font-weight: 600;
+  color: var(--ok-text);
+}
+.leader-panel {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+  padding: var(--space-16);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-card);
+}
+.leader-button {
+  width: 100%;
+  min-height: 3rem;
+}
+:is(.player-playing, .player-reveal) .leader-button {
+  margin-top: var(--space-16);
+}
+.leader-tag {
+  display: inline-block; /* moves to the next line in one piece */
+  margin-left: var(--space-8);
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* The song in one low row: with 7 names below it, everything fits on a small phone. */
+.round-line,
+.vote-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-16);
+}
+.round-line {
+  margin: 0 0 var(--space-8);
+  color: var(--text-muted);
+}
+.time-left {
+  color: var(--text);
+}
+.now-playing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.now-playing .album-art {
+  flex: none;
+  width: 56px;
+  border-radius: var(--radius-control);
+}
+.now-playing > div {
+  min-width: 0;
+  line-height: 1.3;
+}
+.now-playing h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* a very long title must not push the names off the screen */
+  overflow: hidden;
+  margin: 0;
+  font: var(--type-heading-3);
+}
+.now-playing p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-muted);
+}
+.vote-line p {
+  margin: 0;
+}
+.vote-line .status-line {
+  margin-left: auto; /* the count stays on the right when "Answer locked" comes in on the left */
 }
 
 .top-tracks-import {
@@ -658,14 +1491,46 @@ label {
   border: 1px solid var(--edge);
   border-radius: var(--radius-control);
 }
-.player .submissions li span,
-.player .results li span {
+.player .song {
   flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.song-name,
+.song-artists {
+  display: block;
+}
+.song-name {
+  font-weight: 600;
+}
+.song-artists {
+  color: var(--text-muted);
 }
 .player .submissions li button,
 .player .results li button {
   flex: none;
   min-height: 32px;
+}
+/* "Added" is a state, not an action: no edge, no hover. */
+.player .results li button.added,
+.player .results li button.added:is(:hover, :active) {
+  padding: 0 var(--space-4);
+  color: var(--ok-text);
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+  transform: none;
+}
+.player .search-status:empty {
+  position: absolute; /* takes no gap, and stays there for its next message */
+}
+.player .search .error {
+  margin: 0;
+}
+.try-again {
+  min-height: 2rem;
+  margin-left: var(--space-4);
+  padding: 0 var(--space-12);
 }
 .player .results img {
   flex: none;
@@ -692,11 +1557,57 @@ label {
   text-align: left;
   border-radius: var(--radius-card);
 }
-.guess:disabled {
-  opacity: 0.65;
+.player .guess-grid[data-many] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.guess-grid[data-many] .guess {
+  padding: 0 var(--space-8); /* a word of 12 letters stays whole on a phone of 375 px */
+}
+/* In two columns the check takes the place of the initial, so the chosen name does not wrap again. */
+.guess-grid[data-many] .guess.selected .swatch {
+  display: none;
+}
+.guess-grid[data-many] .guess.selected .icon {
+  order: -1;
+  width: 2rem;
+  height: 2rem;
+  padding: var(--space-4);
 }
 .guess .guess-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* two columns on a small phone: a name of 24 letters keeps the button at 56 px */
+  overflow: hidden;
   flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+@media (width < 22.5rem) {
+  .guess-grid[data-many] .guess-name {
+    -webkit-line-clamp: 3;
+    font-size: 0.875rem;
+  }
+  .guess-grid[data-many] .guess .swatch,
+  .guess-grid[data-many] .guess.selected .icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .player .leaderboard li.winner {
+    font-size: 1.1rem;
+  }
+}
+/* The vote is in: the other names step back and no longer react. */
+.guess[aria-disabled='true']:not(.selected),
+button.guess[aria-disabled='true']:not(.selected):is(:hover, :active) {
+  color: var(--text-subtle);
+  background: var(--raised);
+  border-color: var(--edge);
+}
+.guess[aria-disabled='true'] {
+  cursor: default;
+}
+.guess[aria-disabled='true']:active {
+  transform: none;
 }
 .guess .swatch {
   width: 2rem;
@@ -705,8 +1616,7 @@ label {
   border-radius: 8px;
 }
 .guess.selected,
-.guess.selected:disabled {
-  opacity: 1;
+button.guess.selected:is(:hover, :active) {
   background: var(--player-colour);
   border-color: transparent;
   color: var(--ink);
@@ -715,12 +1625,6 @@ label {
   background: var(--ink);
   color: var(--player-colour);
 }
-@media (hover: hover) {
-  button.guess.selected:hover:not(:disabled) {
-    background: var(--player-colour);
-  }
-}
-
 .your-turn {
   margin: var(--space-16) 0 var(--space-8);
   font: var(--type-heading-2);
@@ -736,6 +1640,23 @@ label {
 .player .reveal-card .reveal-answer {
   margin: 0 0 var(--space-12);
   font-size: 1.2rem;
+}
+.player .reveal-card.suspense {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8.5rem;
+  font: var(--type-heading-2);
+  border-color: var(--edge);
+}
+.player .end-reason {
+  margin-top: var(--space-8);
+}
+.your-place {
+  margin: var(--space-16) 0 0;
+  font: var(--type-heading-1);
+  letter-spacing: -0.015em;
+  text-align: center;
 }
 .player .reveal-card[data-result='yes'] {
   background: color-mix(in srgb, var(--ok) 12%, var(--surface));
@@ -762,6 +1683,10 @@ label {
 .you-scored.own {
   color: var(--signal-text);
 }
+.your-guess {
+  margin: var(--space-8) 0 0;
+  color: var(--text);
+}
 .your-score {
   color: var(--text-muted);
   margin: var(--space-8) 0 0;
@@ -770,7 +1695,7 @@ label {
 .app-footer {
   text-align: center;
   margin: var(--space-24) 0;
-  color: var(--text-muted);
+  color: var(--text); /* it can stand in the glow at the bottom edge, where muted text falls under 4.5:1 */
   font-size: 0.9375rem; /* 15 px: the credit stays above the 14 px body floor */
 }
 .app-footer a {
@@ -801,7 +1726,8 @@ label {
 @media (pointer: coarse) {
   .player .submissions li button,
   .player .results li button,
-  .roster .remove-player,
+  .try-again,
+  .seat .remove-player,
   .confirm button,
   .error-close {
     min-height: 44px;
@@ -814,7 +1740,34 @@ label {
 ::view-transition-new(root) {
   animation-duration: var(--duration-base);
 }
+/* Forced colours remove every background: a vote and the song's progress are only a background. */
+@media (forced-colors: active) {
+  .vote-dot.in {
+    forced-color-adjust: none;
+    background: CanvasText;
+    border-color: CanvasText;
+  }
+  .song-progress progress {
+    border: 1px solid CanvasText;
+  }
+  .song-progress progress::-webkit-progress-value {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .song-progress progress::-moz-progress-bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  /* The recipe shortens an animation and keeps its delay: these would stay hidden, or flash, for seconds. */
+  .leaderboard li,
+  .roster li,
+  .finale,
+  .suspense::after,
+  .score-tiles li {
+    animation: none !important;
+  }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

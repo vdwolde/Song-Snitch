@@ -49,6 +49,32 @@ test('the port check tells this app (0) from a free port (1) and from another pr
   assert.equal(await exitCode(['-e', probe]), 1, 'nothing listens');
 });
 
+// The .env block of the launcher, run by cmd itself, with Notepad and the pause replaced.
+test('the launcher makes .env from the example only when nothing sets the client ID', { skip: process.platform !== 'win32' }, async () => {
+  const block = bat
+    .slice(bat.indexOf('rem env-begin'), bat.indexOf('rem env-end'))
+    .replace('start "" notepad ".env"', 'echo NOTEPAD')
+    .replaceAll('pause', 'rem');
+  write('env.cmd', `@echo off\r\ncd /d "%~dp0"\r\n${block}\r\necho CONTINUED\r\n`);
+  write('.env.example', 'SPOTIFY_CLIENT_ID=\n');
+  const env = { ...process.env };
+  delete env.SPOTIFY_CLIENT_ID;
+  const run = (extra: Record<string, string> = {}) =>
+    new Promise<string>((resolve, reject) =>
+      execFile('cmd.exe', ['/d', '/c', '.\\env.cmd'], { cwd: dir, env: { ...env, ...extra } }, (error, out) => (error ? reject(error) : resolve(out))),
+    );
+
+  assert.match(await run({ SPOTIFY_CLIENT_ID: 'abc' }), /CONTINUED/);
+  assert.equal(existsSync(join(dir, '.env')), false, 'a client ID from elsewhere needs no file');
+  const first = await run();
+  assert.match(first, /NOTEPAD/);
+  assert.doesNotMatch(first, /CONTINUED/, 'it goes on without a client ID');
+  assert.equal(readFileSync(join(dir, '.env'), 'utf8'), 'SPOTIFY_CLIENT_ID=\n');
+  write('.env', 'kept');
+  assert.match(await run(), /CONTINUED/);
+  assert.equal(readFileSync(join(dir, '.env'), 'utf8'), 'kept', 'an existing .env was changed');
+});
+
 test('build-if-changed builds once per change of the inputs, and again after a failed build or without dist', async () => {
   mkdirSync(join(dir, 'scripts'));
   copyFileSync(join(ROOT, 'scripts/build-if-changed.mjs'), join(dir, 'scripts/build-if-changed.mjs'));

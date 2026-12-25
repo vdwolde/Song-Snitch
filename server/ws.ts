@@ -4,7 +4,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { parseClientMsg } from './client-msg';
 import * as game from './game';
-import { isHostRequest } from './net';
+import { isHostRequest, onFirstLanRequest } from './net';
 import type { ClientMsg, ErrorCode, Reveal, ServerMsg } from '../shared/types';
 
 // The minimal surface this file needs from a ws.WebSocket. Declared locally instead of
@@ -23,6 +23,7 @@ interface Conn {
   req: FastifyRequest;
   role: 'host' | 'player';
   playerId?: string;
+  peekCode?: string; // the room a phone on the join screen looks at: it hears which colours are taken
 }
 
 const OPEN = 1;
@@ -30,6 +31,7 @@ const conns = new Set<Conn>();
 
 export function registerWs(app: FastifyInstance): void {
   game.setBroadcasters(broadcastState, broadcastReveal);
+  onFirstLanRequest(broadcastState);
 
   app.get('/ws', { websocket: true }, (socket: WsLike, req) => {
     const conn: Conn = { socket, req, role: 'player' };
@@ -74,11 +76,18 @@ function claimPlayer(conn: Conn, playerId: string): void {
   }
   conn.role = 'player';
   conn.playerId = playerId;
+  conn.peekCode = undefined;
 }
 
 function sendPendingReveal(conn: Conn): void {
-  const room = game.getRoom();
-  if (room?.phase === 'reveal' && room.lastReveal) send(conn.socket, { t: 'reveal', ...room.lastReveal });
+  const reveal = game.pendingReveal();
+  if (reveal) send(conn.socket, { t: 'reveal', ...reveal });
+}
+
+function sendColours(conn: Conn): void {
+  if (!conn.peekCode) return;
+  const taken = game.takenColours(conn.peekCode);
+  if (taken) send(conn.socket, { t: 'room:colours', code: conn.peekCode, taken });
 }
 
 function handle(conn: Conn, msg: ClientMsg): void {
@@ -97,6 +106,14 @@ function handle(conn: Conn, msg: ClientMsg): void {
     return;
   }
 
+  // The game leader's phone runs the game, never the room: every other action stays on the host's own PC.
+  if (msg.t === 'player:start' || msg.t === 'player:reveal' || msg.t === 'player:next') {
+    if (!conn.playerId || !game.isLeader(conn.playerId)) {
+      sendError(conn.socket, 'action-rejected', 'Only the game leader can do that');
+      return;
+    }
+  }
+
   switch (msg.t) {
     case 'host:hello': {
       send(conn.socket, { t: 'host:state', ...game.hostState() });
@@ -104,7 +121,7 @@ function handle(conn: Conn, msg: ClientMsg): void {
       return;
     }
     case 'host:createRoom':
-      game.createRoom(msg.songsPerPlayer, msg.mode);
+      game.createRoom(msg.songsPerPlayer, msg.mode, { autoNext: msg.autoNext, answerSeconds: msg.answerSeconds, theme: msg.theme });
       return;
     case 'host:deviceReady':
       game.setDeviceReady(msg.deviceId);
@@ -121,6 +138,31 @@ function handle(conn: Conn, msg: ClientMsg): void {
     case 'host:next':
       game.nextRound();
       return;
+    case 'host:hold':
+      game.holdNextSong();
+      return;
+    case 'host:retry':
+      game.retryPlayback();
+      return;
+    case 'host:endGame':
+      sendIfFailed(conn.socket, game.endGame());
+      return;
+    case 'host:playAgain':
+      sendIfFailed(conn.socket, game.playAgain());
+      return;
+    case 'host:newRoom': {
+      const r = game.closeRoom();
+      if (!r.ok) {
+        sendError(conn.socket, r.code, r.message);
+        return;
+      }
+      for (const c of conns) {
+        if (!c.playerId) continue;
+        c.playerId = undefined;
+        sendError(c.socket, 'bad-room', game.CLOSED_MESSAGE);
+      }
+      return;
+    }
     case 'host:remove': {
       const r = game.removePlayer(msg.playerId);
       if (!r.ok) {
@@ -135,9 +177,22 @@ function handle(conn: Conn, msg: ClientMsg): void {
       }
       return;
     }
+    case 'host:setLeader':
+      sendIfFailed(conn.socket, game.setLeader(msg.playerId));
+      return;
+    case 'player:peek':
+      if (conn.playerId && game.playerState(conn.playerId)) return; // it has a seat, and with it the whole player list
+      conn.playerId = undefined; // a seat in a replaced room: with it, this phone would hear no later colours
+      conn.peekCode = msg.code.toUpperCase();
+      sendColours(conn);
+      return;
     case 'player:join': {
+      // Joining broadcasts the taken colours, and this phone must not hear that its own new colour is gone.
+      const { peekCode } = conn;
+      conn.peekCode = undefined;
       const r = game.joinRoom(msg.code, msg.name, msg.colour);
       if (!r.ok) {
+        conn.peekCode = peekCode;
         sendError(conn.socket, r.code, r.message);
         return;
       }
@@ -184,6 +239,16 @@ function handle(conn: Conn, msg: ClientMsg): void {
       if (!conn.playerId) return;
       sendIfFailed(conn.socket, game.castVote(conn.playerId, msg.guessId));
       return;
+    case 'player:start':
+      sendIfFailed(conn.socket, game.startGame());
+      return;
+    case 'player:reveal':
+      game.skipRound();
+      return;
+    case 'player:next':
+      // Not while the screens still hold the answer back: the room would never see it.
+      if (game.pendingReveal()?.revealInMs === 0) game.nextRound();
+      return;
   }
 }
 
@@ -195,6 +260,8 @@ function broadcastState(): void {
     } else if (c.playerId) {
       const state = game.playerState(c.playerId);
       if (state) send(c.socket, { t: 'player:state', ...state });
+    } else {
+      sendColours(c);
     }
   }
 }

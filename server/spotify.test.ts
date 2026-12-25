@@ -46,7 +46,7 @@ function logIn() {
 
 test('a login that fails leaves the login that works as it was', async () => {
   account = 'free';
-  assert.equal((await logIn()).ok, false);
+  assert.deepEqual(await logIn(), { ok: false, error: 'not-premium' });
   assert.equal(spotify.isAuthed(), false, 'a first login without Premium keeps its token');
   account = 'premium';
   const host = await logIn();

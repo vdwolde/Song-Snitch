@@ -53,6 +53,27 @@ export function primaryLanUrl(port: number): string {
   return `http://${lanAddress.address}:${port}`;
 }
 
+// Has a phone ever reached this computer? The host screen explains what to check while the answer stays no
+// (a dismissed firewall prompt and a guest network look exactly like "nobody joined yet").
+let lanSeen = false;
+let onLanSeen: (() => void) | undefined;
+
+export function lanReachable(): boolean {
+  return lanSeen;
+}
+
+export function onFirstLanRequest(callback: () => void): void {
+  onLanSeen = callback;
+}
+
+// Another device than this computer: the laptop opening its own LAN address proves nothing about the network.
+// `interfaces` is for the test: the blocking OS call (see above) comes only after the loopback check.
+export function isOtherDevice(ip: string, interfaces?: ReturnType<typeof os.networkInterfaces>): boolean {
+  const address = ip.replace(/^::ffff:/, '');
+  if (isLoopback(address)) return false;
+  return !Object.values(interfaces ?? os.networkInterfaces()).some((list) => list?.some((own) => own.address === address));
+}
+
 export function parseCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(';')) {
@@ -87,6 +108,11 @@ function isPrivateOrigin(origin: string): boolean {
   }
 }
 
+function isHostPage(req: FastifyRequest): boolean {
+  const url = (req.raw.url ?? '').split('?')[0];
+  return url === '/host' || url.startsWith('/host/');
+}
+
 function isAllowed(req: FastifyRequest): boolean {
   if (!isPrivateHost(req.headers.host)) return false;
   const origin = req.headers.origin;
@@ -94,14 +120,26 @@ function isAllowed(req: FastifyRequest): boolean {
   const url = (req.raw.url ?? '').split('?')[0];
   // The host screen is a shared-room display and Spotify's own token endpoint —
   // physically unreachable from a phone, not just hidden.
-  const hostOnly = url === '/host' || url.startsWith('/host/') || url === '/api/host/token';
+  const hostOnly = isHostPage(req) || url === '/api/host/token';
   return !hostOnly || isLoopback(req.ip);
 }
 
+// A guest who opens /host on a phone gets a way on instead of a line of JSON.
+const HOST_PAGE_REFUSED =
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Song Snitch</title>' +
+  '<p>The host screen only opens on the computer that runs the game. <a href="/">Join the game on this phone</a></p></html>';
+
 export function registerGuard(app: FastifyInstance): void {
   app.addHook('onRequest', async (req, reply) => {
+    // Also a request that is refused below: it did arrive.
+    if (!lanSeen && isOtherDevice(req.ip)) {
+      lanSeen = true;
+      onLanSeen?.();
+    }
     if (!isAllowed(req)) {
-      reply.code(403).send({ error: 'Forbidden' });
+      reply.code(403);
+      if (isHostPage(req)) reply.type('text/html; charset=utf-8').send(HOST_PAGE_REFUSED);
+      else reply.send({ error: 'Forbidden' });
       return reply;
     }
   });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as game from './game';
-import { MAX_PLAYERS, type ErrorCode, type PlayerColour, type RoomMode } from '../shared/types';
+import { AUTO_NEXT_MS, MAX_PLAYERS, REVEAL_SUSPENSE_MS, type ErrorCode, type PlayerColour, type RoomMode } from '../shared/types';
 
 function join(code: string, name: string, colour: PlayerColour) {
   const r = game.joinRoom(code, name, colour);
@@ -182,6 +182,7 @@ test('a round: who may vote, what stays hidden until the reveal, and the score',
     ['drop a song after the start', game.unsubmitTrack(v1, v1), 'action-rejected'],
     ['auto-submit after the start', await game.autoSubmit(v1, [track('late')]), 'action-rejected'],
   ]);
+  assert.equal('guesses' in game.playerState(v1)!, false);
   const scores = () => [v1, v2].map((id) => game.getRoom()!.players.get(id)!.score);
   game.getRoom()!.players.get(v2)!.score = 3;
   assertCodes([
@@ -202,6 +203,8 @@ test('a round: who may vote, what stays hidden until the reveal, and the score',
   assert.equal(reveal.endReason, 'all-voted');
   assert.equal(reveal.submitterId, submitterId);
   assert.deepEqual(reveal.correctPlayerIds, [v2]);
+  const byVoter = (a: { voterId: string }, b: { voterId: string }) => a.voterId.localeCompare(b.voterId);
+  assert.deepEqual([...reveal.guesses].sort(byVoter), [{ voterId: v1, guessId: v2 }, { voterId: v2, guessId: submitterId }].sort(byVoter));
   assert.deepEqual(reveal.scores, players.map(({ playerId }) => ({ playerId, score: playerId === v2 ? 4 : 0, gained: playerId === v2 ? 1 : 0 })));
   assert.deepEqual(Object.keys(reveal.track).sort(), ['albumArt', 'artists', 'name']);
   assertCodes([['the vote that arrives just too late', game.castVote(v2, submitterId), 'action-rejected']]);
@@ -260,4 +263,99 @@ test('round flow: trackEnded waits for playback, endRound runs once, nextRound o
   game.nextRound();
   assert.equal(game.getRoom()!.phase, 'finished');
   assert.equal(game.hostState().round, null);
+});
+
+// Ends the round that plays and moves on until the final scores.
+function finishGame() {
+  while (game.getRoom()!.phase !== 'finished') {
+    game.skipRound();
+    game.nextRound();
+  }
+}
+
+test('the wait before an answer, and the next song that starts by itself', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  game.createRoom(1, 'manual', { autoNext: true });
+  assert.equal(game.getRoom()!.autoNext, true);
+  const now = () => [game.getRoom()!.phase, game.getRoom()!.roundIndex, game.hostState().nextSongInMs];
+  startedGame(3);
+  assert.equal(game.getRoom()!.autoNext, false, 'the option is on when the host did not choose it');
+  game.getRoom()!.autoNext = true;
+
+  assert.equal(game.pendingReveal(), null, 'an answer goes out while the song plays');
+  game.skipRound();
+  assert.equal(game.pendingReveal()!.revealInMs, REVEAL_SUSPENSE_MS);
+  t.mock.timers.tick(REVEAL_SUSPENSE_MS - 100);
+  assert.equal(game.pendingReveal()!.revealInMs, 100, 'a screen that comes back waits longer than the others');
+  t.mock.timers.tick(99 + AUTO_NEXT_MS);
+  assert.deepEqual(now(), ['reveal', 0, 1]);
+  assert.equal(game.pendingReveal()!.revealInMs, 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(now(), ['playing', 1, null]);
+
+  game.skipRound();
+  game.holdNextSong();
+  t.mock.timers.tick(10 * AUTO_NEXT_MS);
+  assert.deepEqual(now(), ['reveal', 1, null], 'a paused answer goes away');
+  game.nextRound();
+  game.skipRound();
+  t.mock.timers.tick(10 * AUTO_NEXT_MS);
+  assert.deepEqual(now(), ['reveal', 2, null], 'the last answer goes away without the host');
+
+  startedGame(3);
+  game.getRoom()!.autoNext = true;
+  game.skipRound();
+  game.nextRound(); // the host is faster than the timer
+  game.skipRound();
+  t.mock.timers.tick(REVEAL_SUSPENSE_MS + AUTO_NEXT_MS - 1);
+  assert.deepEqual(now(), ['reveal', 1, 1], 'the timer of the round before ends this one early');
+});
+
+test('End game: the song that plays still counts, the rest is dropped', () => {
+  assertCodes([['no game yet', (freshRoom(), game.endGame()), 'action-rejected']]);
+  const { submitterId, voters: [v1] } = startedGame(3);
+  game.castVote(v1, submitterId);
+  assertCodes([['during a song', game.endGame(), 'ok']]);
+  const reveal = game.getRoom()!.lastReveal!;
+  assert.deepEqual([game.getRoom()!.phase, reveal.isLastRound, reveal.total, reveal.correctPlayerIds], ['reveal', true, 1, [v1]]);
+  assert.equal(game.hostState().recap, null, 'the recap goes out before the game is over');
+  game.nextRound();
+  assert.equal(game.getRoom()!.phase, 'finished');
+  assert.deepEqual(game.hostState().recap!.songs.map((s) => [s.addedById, s.correct, s.votes]), [[submitterId, 1, 1]]);
+
+  startedGame(3);
+  game.skipRound();
+  assertCodes([
+    ['during an answer', game.endGame(), 'ok'],
+    ['twice', game.endGame(), 'action-rejected'],
+  ]);
+  assert.equal(game.getRoom()!.phase, 'finished');
+});
+
+test('Play again keeps the players and nothing else; a new room lets nobody back in', () => {
+  const { code, players, submitterId, voters: [v1] } = startedGame(2);
+  assertCodes([
+    ['play again during a game', game.playAgain(), 'action-rejected'],
+    ['a new room during a game', game.closeRoom(), 'action-rejected'],
+  ]);
+  game.castVote(v1, submitterId);
+  finishGame();
+  assertCodes([['play again', game.playAgain(), 'ok']]);
+  const host = game.hostState();
+  assert.deepEqual([host.phase, host.code, host.recap, host.round], ['lobby', code, null, null]);
+  assert.deepEqual(host.players.map((p) => [p.id, p.score, p.submittedCount]), players.map((p) => [p.playerId, 0, 0]));
+  assertCodes([
+    ['the old songs still count', game.startGame(), 'action-rejected'],
+    ['a guest who came late', game.joinRoom(code, 'Late', 'sky'), 'ok'],
+    ['a known phone', game.rejoinPlayer(code, players[0].token), 'ok'],
+  ]);
+  for (const p of game.hostState().players) game.submitTrack(p.id, track(p.id)); // the same songs may play again
+  assertCodes([['the second game', game.startGame(), 'ok']]);
+  assert.equal(game.getRoom()!.rounds.length, 3);
+  finishGame();
+  assertCodes([
+    ['a new room', game.closeRoom(), 'ok'],
+    ['a phone of the closed room', game.rejoinPlayer(code, players[0].token), 'bad-room'],
+  ]);
+  assert.equal(game.hostState().code, '');
 });

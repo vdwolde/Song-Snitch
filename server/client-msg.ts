@@ -1,6 +1,6 @@
 // Checks every message from a socket before it reaches the game: any device on the LAN can send anything.
 // Each message is rebuilt from its known fields only; a message that does not fit is dropped, a long title is cut.
-import { MAX_CANDIDATES, MIN_DURATION_MS, type ClientMsg, type PlayerColour, type TrackInfo } from '../shared/types';
+import { ANSWER_SECONDS, MAX_CANDIDATES, MAX_THEME_LENGTH, MIN_DURATION_MS, type ClientMsg, type PlayerColour, type TrackInfo } from '../shared/types';
 
 type Fields = Record<string, unknown>;
 
@@ -35,17 +35,37 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case 'host:skip':
     case 'host:trackEnded':
     case 'host:next':
+    case 'host:hold':
+    case 'host:retry':
+    case 'host:endGame':
+    case 'host:playAgain':
+    case 'host:newRoom':
+    case 'player:start':
+    case 'player:reveal':
+    case 'player:next':
       return { t };
     case 'host:createRoom': {
       // game.createRoom turns any number into 1..5 and NaN into the default. An object would throw there.
       const n = m.songsPerPlayer;
       const songsPerPlayer = typeof n === 'object' && n !== null ? Number.NaN : Number(n);
-      return { t, songsPerPlayer, mode: m.mode === 'top-tracks' ? 'top-tracks' : 'manual' };
+      // Every option is lenient too, a long theme is cut: a dropped message would leave the form waiting.
+      return {
+        t,
+        songsPerPlayer,
+        mode: m.mode === 'top-tracks' ? 'top-tracks' : 'manual',
+        autoNext: m.autoNext === true,
+        answerSeconds: ANSWER_SECONDS.find((s) => s === m.answerSeconds) ?? 0,
+        theme: typeof m.theme === 'string' ? m.theme.slice(0, MAX_THEME_LENGTH) : '',
+      };
     }
     case 'host:deviceReady':
       return isText(m.deviceId, 128) && m.deviceId ? { t, deviceId: m.deviceId } : null;
     case 'host:remove':
       return isText(m.playerId, 64) ? { t, playerId: m.playerId } : null;
+    case 'host:setLeader':
+      return m.playerId === null || isText(m.playerId, 64) ? { t, playerId: m.playerId } : null;
+    case 'player:peek':
+      return isText(m.code, 16) ? { t, code: m.code } : null;
     case 'player:join':
       // game.joinRoom checks the code, name and colour, and answers a refusal.
       return isText(m.code, 16) && isText(m.name, 100) && isText(m.colour, 16)

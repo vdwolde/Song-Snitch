@@ -6,7 +6,7 @@ import { parseClientMsg } from './client-msg';
 import * as game from './game';
 import * as spotify from './spotify';
 import { registerWs } from './ws';
-import type { ServerMsg } from '../shared/types';
+import { REVEAL_SUSPENSE_MS, type ServerMsg } from '../shared/types';
 
 // Never restored: nothing in this file may reach Spotify.
 globalThis.fetch = (async (url: string) => ({
@@ -61,6 +61,8 @@ const BAD: unknown[] = [
   { t: 'player:autoSubmit' }, { t: 'player:autoSubmit', candidates: 'abc' }, { t: 'player:autoSubmit', candidates: { length: 1 } },
   { t: 'player:vote' }, { t: 'player:vote', guessId: ['p'] },
   { t: 'host:remove' }, { t: 'host:remove', playerId: 7 }, { t: 'host:remove', playerId: 'p'.repeat(65) },
+  { t: 'host:setLeader' }, { t: 'host:setLeader', playerId: 7 }, { t: 'host:setLeader', playerId: 'p'.repeat(65) },
+  { t: 'player:peek' }, { t: 'player:peek', code: 7 }, { t: 'player:peek', code: 'c'.repeat(17) },
 ];
 
 test('parseClientMsg drops a message that does not fit and rebuilds the rest from its known fields', () => {
@@ -70,7 +72,10 @@ test('parseClientMsg drops a message that does not fit and rebuilds the rest fro
   }
   const good = [
     { t: 'host:hello' }, { t: 'host:start' }, { t: 'host:skip' }, { t: 'host:trackEnded' }, { t: 'host:next' },
-    { t: 'host:createRoom', songsPerPlayer: 2, mode: 'top-tracks' },
+    { t: 'host:hold' }, { t: 'host:retry' }, { t: 'host:endGame' }, { t: 'host:playAgain' }, { t: 'host:newRoom' },
+    { t: 'host:createRoom', songsPerPlayer: 2, mode: 'top-tracks', autoNext: true, answerSeconds: 30, theme: 'Road trip' },
+    { t: 'host:setLeader', playerId: 'p_1' }, { t: 'host:setLeader', playerId: null },
+    { t: 'player:peek', code: 'ABCD' }, { t: 'player:start' }, { t: 'player:reveal' }, { t: 'player:next' },
     { t: 'host:remove', playerId: 'p_1' },
     { t: 'host:deviceReady', deviceId: 'd' },
     { t: 'player:join', code: 'ABCD', name: 'Ann', colour: 'pink' },
@@ -92,9 +97,14 @@ test('parseClientMsg drops a message that does not fit and rebuilds the rest fro
   assert.deepEqual([many.candidates.length, many.candidates.at(-1)!.id], [49, 'c48']);
   // The host's form stays lenient: game.createRoom clamps numbers and takes the default for NaN.
   const room = (songsPerPlayer: unknown) => parse({ t: 'host:createRoom', songsPerPlayer, mode: 'weird' });
-  assert.deepEqual(room('x'), { t: 'host:createRoom', songsPerPlayer: Number.NaN, mode: 'manual' });
-  assert.deepEqual(room({ valueOf: 1, toString: 1 }), { t: 'host:createRoom', songsPerPlayer: Number.NaN, mode: 'manual' });
-  assert.deepEqual(room(null), { t: 'host:createRoom', songsPerPlayer: 0, mode: 'manual' });
+  const plain = { t: 'host:createRoom', mode: 'manual', autoNext: false, answerSeconds: 0, theme: '' };
+  assert.deepEqual(room('x'), { ...plain, songsPerPlayer: Number.NaN });
+  assert.deepEqual(room({ valueOf: 1, toString: 1 }), { ...plain, songsPerPlayer: Number.NaN });
+  assert.deepEqual(room(null), { ...plain, songsPerPlayer: 0 });
+  // An unknown time is off and a long theme is cut: a dropped message would leave the form waiting.
+  const options = (answerSeconds: unknown, theme: unknown) => parse({ ...plain, songsPerPlayer: 1, answerSeconds, theme });
+  assert.deepEqual(options(45, 't'.repeat(61)), { ...plain, songsPerPlayer: 1, theme: 't'.repeat(60) });
+  assert.deepEqual(options('30', { length: 1 }), { ...plain, songsPerPlayer: 1 });
 });
 
 test('the /ws route: own state and errors per socket, host actions need this PC and the cookie, one reveal for all', async () => {
@@ -138,7 +148,10 @@ test('the /ws route: own state and errors per socket, host actions need this PC 
   const back = connect('192.168.1.21');
   back.send({ t: 'player:rejoin', code, token });
   host.send({ t: 'host:hello' });
-  assert.deepEqual([back.last('reveal'), host.got.filter((m) => m.t === 'reveal').length], [ann.last('reveal'), 2], 'no reveal on return');
+  // The same answer, only with less of the wait left.
+  const answer = (c: typeof ann) => ({ ...c.last('reveal')!, revealInMs: 0 });
+  assert.deepEqual([answer(back), host.got.filter((m) => m.t === 'reveal').length], [answer(ann), 2], 'no reveal on return');
+  assert.ok(back.last('reveal')!.revealInMs <= ann.last('reveal')!.revealInMs);
   assert.deepEqual([ann.socket.readyState, connected()], [3, true], 'the old socket stays open, or its close counts');
   const replies = ann.got.length;
   ann.send({ t: 'player:vote', guessId: playerId });
@@ -245,6 +258,131 @@ test('host:remove: only this PC, only in the lobby; the seat, its songs and its 
   assert.deepEqual(dee.got.filter((m) => m.t === 'error').map((m) => m.message), [game.REMOVED_MESSAGE]);
 });
 
+test('after the final scores: play again keeps the seats, a new room sends every phone to the join screen', () => {
+  const host = connect('127.0.0.1', { cookie });
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
+  const { code } = game.getRoom()!;
+  const [ann, ben] = [connect('192.168.1.41'), connect('192.168.1.42')];
+  ann.send({ t: 'player:join', code, name: 'Ann', colour: 'pink' });
+  ben.send({ t: 'player:join', code, name: 'Ben', colour: 'amber' });
+  const play = () => {
+    ann.send({ t: 'player:submit', track: TRACK });
+    ben.send({ t: 'player:submit', track: { ...TRACK, id: 't2', uri: 'spotify:track:t2' } });
+    host.send({ t: 'host:start' });
+    host.send({ t: 'host:endGame' }); // the song that plays still gets its answer
+    assert.equal(host.last('host:state')!.phase, 'reveal');
+    host.send({ t: 'host:next' });
+    assert.equal(ann.last('player:state')!.phase, 'finished');
+  };
+  play();
+  for (const t of ['host:playAgain', 'host:newRoom', 'host:endGame', 'host:hold']) {
+    ann.send({ t });
+    assert.equal(ann.last('error')?.code, 'not-host', t);
+  }
+  assert.equal(host.last('host:state')!.recap!.songs.length, 1);
+
+  host.send({ t: 'host:playAgain' });
+  const again = ann.last('player:state')!;
+  assert.deepEqual([again.phase, again.code, again.yourSubmissions, again.players.map((p) => p.name)], ['lobby', code, [], ['Ann', 'Ben']]);
+  host.send({ t: 'host:newRoom' });
+  assert.equal(host.last('error')!.code, 'action-rejected', 'a room closes under a lobby full of players');
+
+  play();
+  host.send({ t: 'host:newRoom' });
+  assert.equal(host.last('host:state')!.code, '', 'the host does not get the Create room form');
+  for (const c of [ann, ben]) assert.deepEqual(c.last('error'), { t: 'error', code: 'bad-room', message: game.CLOSED_MESSAGE });
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
+  ann.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Ann', colour: 'pink' });
+  assert.deepEqual([...game.getRoom()!.players.values()].map((p) => p.name), ['Ann'], 'the same phone joins the new room');
+});
+
+test('a phone on the join screen hears which colours are taken, and nothing else about the room', () => {
+  const host = connect('127.0.0.1', { cookie });
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
+  const { code } = game.getRoom()!;
+  const [ann, ben] = [connect('192.168.1.51'), connect('192.168.1.52')];
+  ann.send({ t: 'player:peek', code: 'IIII' }); // no room code has an I
+  assert.deepEqual(ann.got, [], 'an unknown code gets an answer');
+  ann.send({ t: 'player:peek', code: code.toLowerCase() });
+  ben.send({ t: 'player:peek', code });
+  assert.deepEqual(ann.got.at(-1), { t: 'room:colours', code, taken: [] });
+  ann.send({ t: 'player:join', code, name: 'Ann', colour: 'pink' });
+  assert.deepEqual(ben.got.at(-1), { t: 'room:colours', code, taken: ['pink'] }, 'the other phone does not hear it');
+  assert.deepEqual(ann.last('room:colours')!.taken, [], 'a phone hears that its own new colour is gone');
+  ben.send({ t: 'player:join', code, name: 'Ben', colour: 'pink' });
+  assert.equal(ben.last('error')!.code, 'colour-taken');
+  host.send({ t: 'host:remove', playerId: ann.last('player:identity')!.playerId });
+  assert.deepEqual(ben.last('room:colours')!.taken, [], 'a refused phone hears nothing more');
+  ben.send({ t: 'player:join', code, name: 'Ben', colour: 'pink' });
+  const heard = ben.got.filter((m) => m.t === 'room:colours').length;
+  ann.send({ t: 'player:peek', code });
+  ann.send({ t: 'player:join', code, name: 'Ann', colour: 'amber' });
+  assert.equal(ben.got.filter((m) => m.t === 'room:colours').length, heard, 'a player still gets the join screen\'s messages');
+
+  // The host replaces the room: the phone with the old seat looks at the new one, and hears each change in it.
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual' });
+  const next = game.getRoom()!.code;
+  ben.send({ t: 'player:peek', code: next });
+  ann.send({ t: 'player:join', code: next, name: 'Ann', colour: 'lime' });
+  assert.deepEqual(ben.got.at(-1), { t: 'room:colours', code: next, taken: ['lime'] }, 'the old seat keeps the new colours away');
+});
+
+test('the game leader: chosen on this PC in the lobby, runs the game from a phone, and only that phone does', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const host = connect('127.0.0.1', { cookie });
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual', theme: ' Road trip ' });
+  const { code } = game.getRoom()!;
+  const [ann, ben] = [connect('192.168.1.61'), connect('192.168.1.62')];
+  ann.send({ t: 'player:join', code, name: 'Ann', colour: 'pink' });
+  ben.send({ t: 'player:join', code, name: 'Ben', colour: 'amber' });
+  ann.send({ t: 'player:submit', track: TRACK });
+  ben.send({ t: 'player:submit', track: { ...TRACK, id: 't2', uri: 'spotify:track:t2' } });
+  const id = (c: typeof ann) => c.last('player:identity')!.playerId;
+  const phase = () => game.getRoom()!.phase;
+  assert.deepEqual([ann.last('player:state')!.theme, host.last('host:state')!.theme], ['Road trip', 'Road trip']);
+
+  ann.send({ t: 'host:setLeader', playerId: id(ann) });
+  assert.equal(ann.last('error')!.code, 'not-host', 'a player takes the job');
+  host.send({ t: 'host:setLeader', playerId: 'ghost' });
+  assert.equal(host.last('error')!.code, 'action-rejected');
+  ann.send({ t: 'player:start' });
+  assert.deepEqual([ann.last('error')!.code, phase()], ['action-rejected', 'lobby'], 'a phone starts the game without the job');
+  host.send({ t: 'host:setLeader', playerId: id(ann) });
+  assert.equal(ben.last('player:state')!.leaderId, id(ann));
+
+  const outsider = connect('192.168.1.63');
+  const refused = (msg: string, during: string) => {
+    for (const c of [ben, outsider]) {
+      c.send({ t: msg });
+      assert.deepEqual([c.last('error')!.message, phase()], ['Only the game leader can do that', during], msg);
+    }
+  };
+  refused('player:start', 'lobby');
+  ann.send({ t: 'player:start' });
+  assert.equal(phase(), 'playing');
+  host.send({ t: 'host:setLeader', playerId: id(ben) });
+  assert.equal(host.last('error')!.code, 'action-rejected', 'the job moves during a game');
+  refused('player:reveal', 'playing');
+  ann.send({ t: 'player:next' });
+  assert.equal(phase(), 'playing', 'next skips a song');
+  ann.send({ t: 'player:reveal' });
+  assert.equal(phase(), 'reveal');
+  refused('player:next', 'reveal');
+  ann.send({ t: 'player:next' });
+  assert.equal(phase(), 'reveal', 'the answer goes away before the room saw it');
+  t.mock.timers.tick(REVEAL_SUSPENSE_MS);
+  ann.send({ t: 'player:next' });
+  assert.deepEqual([phase(), game.getRoom()!.roundIndex], ['playing', 1]);
+
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'top-tracks', theme: 'Road trip' });
+  assert.equal(game.getRoom()!.theme, '', 'a theme in a mode where nobody picks');
+  const cat = connect('192.168.1.64');
+  cat.send({ t: 'player:join', code: game.getRoom()!.code, name: 'Cat', colour: 'pink' });
+  host.send({ t: 'host:setLeader', playerId: id(cat) });
+  host.send({ t: 'host:remove', playerId: id(cat) });
+  assert.equal(host.last('host:state')!.leaderId, null, 'a removed player keeps the job');
+});
+
 test('a song length from a phone: a wrong one never ends the round, and Spotify\'s own length wins', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(Math, 'random', () => 0.999999); // the shuffle keeps the join order: Ann's song plays first
@@ -308,4 +446,107 @@ test('a song length from a phone: a wrong one never ends the round, and Spotify\
     else t.mock.timers.tick(1);
     assert.equal(phase(), 'reveal', label);
   }
+});
+
+// After the test above, which connected the playback device.
+test('the time to answer: counted from the first note, stopped by the last vote, off by default', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(Math, 'random', () => 0.999999); // the shuffle keeps the join order: Ann's song plays first
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const start = async (answerSeconds?: 30) => {
+    game.createRoom(1, 'manual', { answerSeconds });
+    const { code } = game.getRoom()!;
+    const [ann, ben] = (['pink', 'amber'] as const).map((colour) => {
+      const r = game.joinRoom(code, colour, colour);
+      assert.ok(r.ok);
+      return r.value.playerId;
+    });
+    game.submitTrack(ann, { ...TRACK, id: 'a', uri: 'spotify:track:a', durationMs: 200_000 });
+    game.submitTrack(ben, { ...TRACK, id: 'b', uri: 'spotify:track:b', durationMs: 200_000 });
+    assert.ok(game.startGame().ok);
+    assert.equal(game.hostState().round!.remainingMs, null, 'the clock runs before the song does');
+    await flush();
+    return { ann, ben };
+  };
+  const now = () => [game.getRoom()!.phase, game.getRoom()!.lastReveal?.endReason];
+
+  const { ann, ben } = await start(30);
+  assert.deepEqual([game.hostState().round!.remainingMs, game.playerState(ben)!.round!.remainingMs], [30_000, 30_000]);
+  t.mock.timers.tick(29_999);
+  assert.deepEqual([now()[0], game.hostState().round!.remainingMs], ['playing', 1]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(now(), ['reveal', 'time-up']);
+  assert.deepEqual(game.getRoom()!.lastReveal!.guesses, []);
+
+  game.nextRound();
+  await flush();
+  t.mock.timers.tick(10_000);
+  game.castVote(ann, ben);
+  assert.deepEqual(now(), ['reveal', 'all-voted']);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(now(), ['reveal', 'all-voted'], 'the clock of a round that is over still runs');
+
+  await start();
+  assert.equal(game.hostState().round!.remainingMs, null);
+  t.mock.timers.tick(200_000);
+  assert.equal(now()[0], 'playing', 'a room without a limit ends the round early');
+});
+
+// Also after the test that connected the playback device.
+test('the host runs a song over the socket: Try again starts it and its clock again, Pause keeps the answer', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  t.mock.method(Math, 'random', () => 0.999999); // the shuffle keeps the join order: Ann's song plays first
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const stub = globalThis.fetch;
+  t.after(() => (globalThis.fetch = stub));
+  const plays: ((works: boolean) => void)[] = []; // Spotify's answer to each play command, when the test gives it
+  globalThis.fetch = ((url: string) =>
+    url.includes('/player/play?') ? new Promise((resolve) => plays.push((works) => resolve({ ok: works, status: works ? 204 : 502 }))) : Promise.resolve({ ok: true })) as unknown as typeof fetch;
+
+  const host = connect('127.0.0.1', { cookie });
+  host.send({ t: 'host:createRoom', songsPerPlayer: 1, mode: 'manual', autoNext: true, answerSeconds: 30 });
+  host.send({ t: 'host:deviceReady', deviceId: 'device' });
+  const state = () => host.last('host:state')!;
+  assert.deepEqual([state().autoNext, state().answerSeconds], [true, 30], 'a room option is lost');
+  const phones = (['pink', 'amber', 'lime'] as const).map((colour, i) => {
+    const phone = connect(`192.168.1.7${i}`);
+    phone.send({ t: 'player:join', code: state().code, name: colour, colour });
+    phone.send({ t: 'player:submit', track: { ...TRACK, id: colour, uri: `spotify:track:${colour}`, durationMs: 40_000 } });
+    return phone;
+  });
+  const answer = async (play: number, works: boolean) => {
+    plays[play](works);
+    await flush();
+  };
+  const retry = async () => {
+    host.send({ t: 'host:retry' });
+    assert.deepEqual([state().round!.playbackFailed, state().round!.remainingMs], [false, null], 'the banner or the old clock stays');
+    await flush();
+  };
+  host.send({ t: 'host:start' });
+  await flush();
+  await answer(0, false);
+  assert.equal(state().round!.playbackFailed, true);
+  await retry();
+  await answer(1, true);
+  assert.equal(state().round!.remainingMs, 30_000);
+
+  // The song started but nobody hears it. Two presses: the answer to the first one comes last, and it is a refusal.
+  phones[1].send({ t: 'player:vote', guessId: phones[0].last('player:identity')!.playerId });
+  t.mock.timers.tick(20_000);
+  await retry();
+  await retry();
+  await answer(3, true);
+  await answer(2, false);
+  assert.deepEqual([state().round!.playbackFailed, state().round!.remainingMs, state().round!.votedCount], [false, 30_000, 1]);
+  t.mock.timers.tick(29_999);
+  assert.equal(state().phase, 'playing', 'a timer of the first start ends the round');
+  t.mock.timers.tick(1);
+  assert.deepEqual([state().phase, host.last('reveal')!.endReason, host.last('reveal')!.guesses.length], ['reveal', 'time-up', 1]);
+
+  assert.notEqual(state().nextSongInMs, null);
+  host.send({ t: 'host:hold' });
+  assert.equal(state().nextSongInMs, null);
+  t.mock.timers.tick(60_000);
+  assert.equal(state().phase, 'reveal', 'the next song starts during a pause');
 });

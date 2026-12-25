@@ -63,7 +63,9 @@ no server to deploy, no server data that outlives the process (see
 | 🔁 **Auto-import top tracks** | Optional mode: each player connects their own Spotify and their most-played songs are submitted automatically, picking a different set on repeat games |
 | 📺 **Shared screen + phone controllers** | One host laptop shows the game; everyone else's phone is just a controller — plays like Kahoot or Jackbox |
 | 🏆 **Live scoring & reveal** | Points update and the answer reveals after every round, not just at the end |
-| 📱 **QR code join** | Scan once instead of typing an IP address into eight phones |
+| 📱 **QR code join** | Scan once and type a name: the address and the room code are in the QR code |
+| 🎯 **Themes and a clock** | Optional: everyone picks songs for one theme, and each round gives 30 or 60 seconds to answer |
+| 🛋️ **Game leader** | One player can run the game from their own phone, so nobody walks to the laptop |
 
 > [!NOTE]
 > For AI coding agents, start at **[CLAUDE.md](CLAUDE.md)** — Claude Code loads it
@@ -132,8 +134,10 @@ git clone https://github.com/vdwolde/Song-Snitch.git
 cd Song-Snitch
 ```
 
-Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
-**`Start Song Snitch.bat`**.
+Run **`Start Song Snitch.bat`**. The first time it makes `.env` from `.env.example`, opens
+it in Notepad and stops: fill in `SPOTIFY_CLIENT_ID`, save, and run the file again. (An
+existing `.env` is never changed.) Without a client ID the host screen shows the setup
+steps and the two redirect addresses.
 
 `Start Song Snitch.bat` does the following:
 
@@ -157,27 +161,39 @@ Copy `.env.example` to `.env` and fill in `SPOTIFY_CLIENT_ID`, then run
 ### Using the App
 
 1. On the host laptop, open `http://127.0.0.1:5178/host` and connect Spotify (Premium).
-2. Set songs-per-player, pick a mode (**everyone picks songs**, or **auto — everyone's
-   top tracks**), and create the room — note the room code and QR code shown.
-3. Each player opens the LAN URL shown (or scans the QR) on their phone, picks a name
-   and colour. In manual mode they search for and submit that many songs; in top-tracks
+2. Choose where the songs come from (**Everyone picks songs**, or **Everyone's top
+   tracks**), how many songs each player adds, an optional theme, the time to answer (off,
+   30 or 60 seconds), and whether the next song starts by itself.
+   Then create the room. The lobby shows how to join and what it still waits for.
+3. Each player scans the QR code, which fills in the room code, or opens the address shown
+   and types the code. They pick a name and a free colour. In manual mode they search for and submit that many songs; in top-tracks
    mode they tap **Connect Spotify** (needs internet for that one step) and their
    most-played songs are added automatically.
-4. Once everyone's submitted enough, tap **Start game** on the host screen.
+4. Once everyone's submitted enough, tap **Start game** on the host screen. Or pick a
+   **Game leader** first: that player starts the game, reveals the answer and plays the next
+   song from their phone.
 5. Each round, the host plays a track while everyone guesses on their phone who added
-   it. The host can tap **Skip to next song** at any time.
-6. After the last round, the final leaderboard shows the winner; players who share the top score all win.
+   it. The host can choose **Reveal the answer** at any time. The TV and the phones show
+   the answer at the same moment, and the TV shows who picked whom.
+6. After the last round the final scores build up to the winner (players who share the top
+   score all win), followed by the awards. **Copy results** puts the scores, the awards and
+   every song with its link on the clipboard. **Play again** starts another game with the
+   same players; **New room** starts over with a new code.
+
+On a TV, choose **Full screen**. The screen stays awake while a room is open. Enter, Space,
+the right arrow and Page Down (so also a presentation remote) run the main action: start the
+game, reveal the answer, play the next song.
 
 ### Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
+| No sound, and the host screen says Spotify could not start the song | Choose **Try again**. If it stays, check that Spotify Premium is still connected and that the browser may play sound |
 | `node` "is not recognized" | Prepend it to `PATH` for this shell — see the Development base's `CLAUDE.md` § Windows dev-machine hygiene |
 | "Another program uses port 5178" | Close that program, then run `Start Song Snitch.bat` again |
-| Phones can't reach the join URL | Check for a dismissed Windows Firewall prompt; also confirm the router doesn't have AP/client (guest network) isolation enabled — test this before the party, not at it |
+| Phones can't reach the join URL | Check for a dismissed Windows Firewall prompt; also confirm the router doesn't have AP/client (guest network) isolation enabled — test this before the party, not at it. If no phone arrives within a minute, the lobby lists these causes on screen |
 | Top-tracks mode's "Connect Spotify" doesn't work | That one step needs internet (it opens Spotify's own site, then a small GitHub Pages page bounces back) — a phone with WiFi but no mobile data, or a WiFi network with no internet uplink, can join and use manual mode but not this |
 | "Spotify Premium is required to host" | The Web Playback SDK needs a full Premium plan — Premium Mini/Lite aren't supported |
-| **Start game** stays disabled | At least 2 players must have joined, every player needs exactly `songsPerPlayer` submissions, and the host's Spotify playback device must finish connecting |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -224,7 +240,7 @@ exception is the Spotify login bounce page for top-tracks mode, see
 
 ## Design Language & Brand
 
-Song Snitch follows the vdWolde Brand Guide v1.2 with the Amber signal colour; the rules, colours and
+Song Snitch follows the vdWolde Brand Guide v1.3 with the Amber signal colour; the rules, colours and
 type live in [branding/DESIGN.md](branding/DESIGN.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

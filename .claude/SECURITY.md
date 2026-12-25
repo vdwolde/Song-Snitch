@@ -51,12 +51,14 @@ that message is sent.
 | --- | --- | --- |
 | Authentication | Spotify PKCE, host only | No client secret anywhere in this project — see Secrets below |
 | Authorization | `HttpOnly` cookie + loopback source | Gates every `host:*` WS message and `/api/host/token` |
+| Game leader | Player token of the one player in `room.leaderId` | Allows only `player:start`, `player:reveal` and `player:next` (`server/ws.ts::handle`). Only the host names the leader, in the lobby. Making or closing a room, removing a player, ending the game and the Spotify token stay host only ([DECISIONS.md](DECISIONS.md) ADR-011) |
 | CSRF | `SameSite=Lax` cookie + `Origin` check | `host:*` messages change state on a cookie-gated socket. The cookie stays off a cross-site socket, and the guard refuses a public `Origin`. The loopback check is no CSRF protection |
 | Rate limiting | None | Threat model doesn't call for it — see Known accepted gaps |
 | Input validation | Shape in `server/client-msg.ts`, rules in `server/game.ts` | Client-side checks are a UX affordance only |
 | Output escaping | React's default JSX escaping | No `dangerouslySetInnerHTML` anywhere in this project |
 | Transport | Plain HTTP over the LAN | Accepted — see Known accepted gaps |
 | Payload limit | 64 KiB Fastify `bodyLimit`, 256 KiB WebSocket `maxPayload` | Every route is `GET`; the largest honest message is 50 auto-import candidates (85 KB with long Japanese titles) |
+| Open host status | `GET /api/host/status` needs no cookie | It gives only `authed`, the host's Spotify display name when logged in, `configured` and `redirectUri`: never a token or the client ID |
 | PII in logs | None logged | Spotify tokens and player names never reach a `console.log` |
 
 ## Trust boundaries
@@ -85,7 +87,10 @@ that message is sent.
   resulting track ids are, for the recently-used exclusion list), never logged. See
   [DECISIONS.md](DECISIONS.md) ADR-004.
 - **The submitter → everyone else, before a reveal:** the hard constraint this codebase
-  is built around. `submitterId` exists in exactly two type positions —
+  is built around. The `Reveal` leaves the server when voting is closed; its `revealInMs` wait is
+  suspense, not secrecy. After the game, `HostState.recap` lists who added each song: it is null until
+  the phase is `finished`, and by then every song in it had its reveal. During a game,
+  `submitterId` exists in exactly two type positions —
   `Round.submitterId` (server-internal, never exported) and `Reveal.submitterId`
   (`shared/types.ts`) — and `Reveal` is constructed in exactly one place,
   `server/game.ts::endRound`, the same function that flips `phase` to `'reveal'`.
@@ -95,6 +100,9 @@ that message is sent.
   (mutating the current round's `submitterId` must not change `hostState()`'s output at
   all) rather than a substring search — every player id is legitimately public via the
   roster, so a naive "does the id string appear anywhere" check is not a valid test here.
+- **Votes → everyone else:** who picked whom leaves the server only in `Reveal.guesses`, built in the same
+  `endRound`. Until then a screen gets a count and a player gets their own vote. The game leader sees no more
+  than any other player: they can end a round early, never see the answer early.
 
 ## Secrets
 
@@ -122,6 +130,11 @@ See [CLAUDE.md § Hard rules](../CLAUDE.md#hard-rules) and
 - **No rate limiting on `/api/search`.** It proxies the host's Spotify token, but is
   gated to loopback or a valid player token for the *current* room — a room only ever
   has as many valid tokens as players who joined it.
+- **A phone with the room code sees which colours are taken** before it joins (`player:peek`). It gets no
+  names and no count beyond that. A right code gives an answer and a wrong one none, which
+  `player:join` already told.
+- **The room code is in the QR link** (`/?code=`), so it stays in the phone's browser history. It opens
+  one room for one evening.
 - **No CSRF token.** `SameSite=Lax` and the `Origin` check protect the `host:*` messages.
 - **`/api/search` needs no token from loopback.** Loopback is the host's own PC.
 - **Any private-LAN `Origin` is accepted**, also another port or device. The host cookie still goes

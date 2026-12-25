@@ -5,25 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="referrer" content="no-referrer" />
 <title>Song Snitch — Spotify login</title>
+<link rel="icon" type="image/svg+xml" href="mark.svg" />
 <style>
-  /* vdWolde Brand Guide v1.1 values, inlined: this single file is published to GitHub Pages on
-     its own, so it cannot import src/brand/. Dark Mode default, Light Mode follows the system. */
-  :root { color-scheme: dark light; --ground: #0F1115; --text: #F2F3F5; --danger-text: #F2555A; }
+  /* vdWolde Brand Guide v1.3 values, inlined: this folder is published to GitHub Pages on its own,
+     so it cannot import src/brand/. The fonts and the mark are copies beside this page, so it asks
+     no other site for anything. Dark Mode default, Light Mode follows the system. */
+  @font-face { font-family: 'Sora'; font-weight: 700; font-display: swap; src: url('fonts/sora-latin-700-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'DM Sans'; font-weight: 400; font-display: swap; src: url('fonts/dm-sans-latin-400-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'DM Sans'; font-weight: 600; font-display: swap; src: url('fonts/dm-sans-latin-600-normal.woff2') format('woff2'); }
+  :root { color-scheme: dark light; --ground: #0F1115; --text: #F2F3F5; --danger-text: #F2555A; --ring: #F5A524; --glow: 0.18; }
   @media (prefers-color-scheme: light) {
-    :root { --ground: #F3F4F6; --text: #15171C; --danger-text: #9D373A; }
+    :root { --ground: #F3F4F6; --text: #15171C; --danger-text: #9D373A; --ring: #9F6B17; --glow: 0.1; }
   }
   body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100svh;
+    box-sizing: border-box;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
     padding: 1.5rem;
     text-align: center;
-    background: var(--ground);
+    background: radial-gradient(120% 45% at 50% 100%, rgb(245 165 36 / var(--glow)), transparent 70%) var(--ground);
     color: var(--text);
-    font-family: system-ui, sans-serif;
+    font: 400 1rem/1.55 'DM Sans', system-ui, sans-serif;
   }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  h1 { margin: 0.75rem 0 0.5rem; font: 700 1.75rem/1.2 'Sora', system-ui, sans-serif; letter-spacing: -0.015em; }
+  p { margin: 0.5rem 0; text-wrap: pretty; } /* in a flex column margins do not collapse */
+  a { color: inherit; text-underline-offset: 3px; }
   a.button {
     display: inline-block;
     margin-top: 1rem;
@@ -32,26 +43,32 @@
     color: #0F1115;
     text-decoration: none;
     border-radius: 8px;
-    font-weight: 700;
+    font-weight: 600;
   }
-  a.button:focus-visible { outline: 2px solid #F5A524; outline-offset: 2px; }
+  a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   p.error {
     color: var(--danger-text);
   }
+  footer { margin: 1.5rem 0 0; font-size: 0.9375rem; }
 </style>
 </head>
 <body>
-<div id="app"><p>Loading…</p></div>
+<main>
+  <img src="mark.svg" width="64" height="64" alt="" />
+  <h1>Song Snitch</h1>
+  <div id="app" role="status"><p>Loading…</p></div>
+</main>
+<footer>By <a href="https://vdwolde.com/">vdWolde</a></footer>
 <script>
   // The redirect_uri for a top-tracks-mode player's own Spotify login
   // (src/spotify-top-tracks.ts) — a player's phone is served by the host's LAN server,
   // which can never be a valid redirect_uri, so this static page (published to GitHub
-  // Pages from this repo's public/ folder) is a real HTTPS host Spotify can redirect
+  // Pages from this repo's github-pages/ folder) is a real HTTPS host Spotify can redirect
   // to; it then bounces the browser back to the LAN address the login actually started
   // from. The HOST's own login is unrelated — it redirects straight to the host's own
   // loopback server instead. See .claude/DECISIONS.md ADR-006.
   //
-  // Validates the return address is private-LAN/loopback before redirecting, since
+  // Validates the return address is private-LAN/loopback before linking to it, since
   // this page lives on a public domain and could otherwise be used as an open
   // redirector. Mirrors server/net.ts::isPrivateHost; keep the two in sync if either
   // changes.
@@ -67,50 +84,60 @@
     return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
   }
 
+  // The game address inside `state`, or null when this page may not link to it.
+  function gameAddress(rawState) {
+    var address = null;
+    try {
+      var state = JSON.parse(rawState);
+      if (state && typeof state.r === 'string') address = new URL(state.r);
+    } catch (e) {
+      return null;
+    }
+    // Only http(s): `javascript://localhost/...` has a private host too, and would run as the button's link.
+    if (!address || (address.protocol !== 'http:' && address.protocol !== 'https:') || !isPrivateOrLoopback(address.host)) return null;
+    return address;
+  }
+
   var app = document.getElementById('app');
 
-  function fail(message) {
+  function addButton(href, text) {
+    var link = document.createElement('a');
+    link.className = 'button';
+    link.href = href;
+    link.textContent = text;
+    app.appendChild(link);
+  }
+
+  function fail(message, address) {
     app.innerHTML = '<p class="error"></p>';
     app.querySelector('p').textContent = message;
+    // Never with the code: there is nothing to finish, only a game to return to.
+    if (address) addButton(address.origin + '/', 'Back to the game');
   }
 
   var params = new URLSearchParams(location.search);
   var code = params.get('code');
   var rawState = params.get('state');
   var error = params.get('error');
+  var address = gameAddress(rawState);
+  // Without an address there is no button, so the text says where to go.
+  var goBack = address ? '' : ' Go back to Song Snitch on your phone.';
 
-  if (error) {
-    fail('Spotify login failed: ' + error);
+  if (error === 'access_denied') {
+    fail('Spotify was not connected.' + goBack, address);
+  } else if (error) {
+    fail('The Spotify login did not work.' + goBack, address);
   } else if (!code || !rawState) {
-    fail('Missing login data — go back to Song Snitch and try again.');
+    fail('Some login data is missing. Try again from the game.' + goBack, address);
+  } else if (!address) {
+    fail('This link did not come from a Song Snitch game on your network.', null);
   } else {
-    var state = null;
-    try {
-      state = JSON.parse(rawState);
-    } catch (e) {
-      state = null;
-    }
-    var target = state && typeof state.r === 'string' ? state.r : null;
-    var address = null;
-    if (target) {
-      try {
-        address = new URL(target);
-      } catch (e) {
-        address = null;
-      }
-    }
-    // Only http(s): `javascript://localhost/...` has a private host too, and would run as the button's link.
-    if (!address || (address.protocol !== 'http:' && address.protocol !== 'https:') || !isPrivateOrLoopback(address.host)) {
-      fail('This link did not come from a Song Snitch game on your network.');
-    } else {
-      var dest = address.origin + '/#code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(rawState);
-      var link = document.createElement('a');
-      link.className = 'button';
-      link.href = dest;
-      link.textContent = 'Continue to the game';
-      app.innerHTML = '<p>Signed in with Spotify.</p>';
-      app.appendChild(link);
-    }
+    app.innerHTML = '<p>Signed in with Spotify.</p>';
+    addButton(address.origin + '/#code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(rawState), 'Continue to the game');
+    // Anybody on the network can make a link to this page: the guest sees where the button goes before the press.
+    var where = document.createElement('p');
+    where.textContent = 'Your game is at ' + address.host;
+    app.appendChild(where);
   }
 </script>
 </body>

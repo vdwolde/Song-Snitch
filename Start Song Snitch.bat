@@ -43,6 +43,25 @@ if errorlevel 1 (
 )
 echo.
 
+rem env-begin
+rem  Without .env there is no Spotify client ID and the game cannot start. An existing .env is never
+rem  touched or shown, and a client ID that is set another way needs no file.
+if exist ".env" goto :envok
+if defined SPOTIFY_CLIENT_ID goto :envok
+copy ".env.example" ".env" >nul
+if errorlevel 1 (
+    echo The file .env could not be made. Copy .env.example to .env yourself, then run this file again.
+    pause
+    exit /b 1
+)
+echo First run: fill in SPOTIFY_CLIENT_ID in the file .env, which opens now in Notepad.
+echo The steps to get one are at the top of that file. Save it, then run this file again.
+start "" notepad ".env"
+pause
+exit /b 0
+:envok
+rem env-end
+
 rem ------------------------------------------------------------
 rem  Step 2: install dependencies (first run, after a failed install, or new package files)
 rem ------------------------------------------------------------

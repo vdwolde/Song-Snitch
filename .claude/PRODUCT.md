@@ -25,14 +25,18 @@ Song Snitch turns songs the room already picked into the game itself.
 ## Core workflow
 
 1. The host connects Spotify (Premium) on the laptop and creates a room: songs per player
-   (default 3) and the mode, **manual** (default) or **top-tracks**.
+   (default 3), the mode, **manual** (default) or **top-tracks**, an optional theme and time to answer,
+   and whether the next song starts by itself.
 2. Players join by QR code or room code. They search for their songs, or in top-tracks mode
    connect their own Spotify, which submits their most-played songs.
 3. The host starts when every player has enough songs. In the lobby the host can remove a player,
-   for example one who left.
+   for example one who left, and can name a game leader who runs the game from their phone.
 4. Each round plays one track; every phone guesses who added it. The answer shows when all have
-   voted, the host taps Skip or the track ends.
-5. The final leaderboard follows the last round; every top score wins.
+   voted, the time to answer is over, the host chooses Reveal the answer or the track ends. Everybody then
+   sees who picked whom. The host can end the game early.
+5. The final scores follow the last round; every top score wins. Four awards and the setlist close the
+   evening, and the host can copy them.
+6. The host plays again with the same players, or opens a new room.
 
 ## Goals
 
@@ -65,7 +69,7 @@ they are choices, not omissions.
 | --- | --- | --- |
 | Server restart loses all game state (room, scores, Spotify session) | Have to start over | Accepted — see ADR-001 |
 | The server cannot check a song length for a song that Spotify never sent it (a failed `top-tracks` playability check, or a self-made client) | A wrong length above 1 s from that phone can still end that round early; 1 s or less gives no timer | Open, low priority |
-| Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start Song Snitch.bat warns before serving; not otherwise mitigated |
+| Windows Firewall's first-LAN-connection prompt can be dismissed silently | Game looks broken with no error shown | Start Song Snitch.bat warns before serving; the lobby lists the likely causes when no other device has reached the server after a minute. The app never changes the firewall |
 | AP/client isolation on some routers blocks phone-to-host LAN traffic entirely | Game unplayable on that network | Untested — verify a phone can reach `/api/health` days before a party, not at it |
 | `npm audit --omit=dev` reports 5 moderate entries (2026-12-22): `shadcn`, `ts-morph` and `@ts-morph/common` come in only through `shadcn`, `minimatch` through `shadcn` and `@fastify/static`, `glob` through `@fastify/static` | None seen at runtime: the server does not import `shadcn` (the build reads its CSS), and `@fastify/static` calls `glob` only with `wildcard: false`, which this app does not set | Open, waits for upgrades of those two packages |
 | Vite 8.3.5's dev server has a critical advisory (GHSA-p4f5-76q4-ffq7, `npm audit` without `--omit=dev`) | `npm run dev` only; the launcher never starts the dev server, and it listens on `127.0.0.1` unless `BIND_LAN=1` | Open — do not use `BIND_LAN=1 npm run dev` until Vite is upgraded |

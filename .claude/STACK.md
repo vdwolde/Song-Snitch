@@ -26,9 +26,9 @@ the client build.
 | Concurrent dev processes | `concurrently` | `10.0.6` |
 | Cross-platform env vars in scripts | `cross-env` | `10.1.0` |
 | Spotify Web Playback SDK types | `@types/spotify-web-playback-sdk` (dev) | `0.1.19` — the SDK is a global injected by a `<script>` tag; without this, `window.Spotify` is `any` at the riskiest boundary |
-| UI primitives (2026-09-22) | `tw-animate-css`, `shadcn` (imported by `src/shadcn.css`) | `1.4.0` / `4.24.1` — no `components/ui/*` is in use, so `@base-ui/react`, `class-variance-authority` and `cn` were removed 2026-11-20; `npx shadcn add` brings them back with the first component. Personal-dev-base-wide shadcn/ui adoption, root `Development Base/CLAUDE.md` § Web UI baseline; base=`base` (Base UI), never Radix. Bridged onto the vdWolde Brand Guide v1.1 tokens and Sora/DM Sans, not the generic preset — see `branding/DESIGN.md` |
+| UI primitives (2026-09-22) | `tw-animate-css`, `shadcn` (imported by `src/shadcn.css`) | `1.4.0` / `4.24.1` — no `components/ui/*` is in use, so `@base-ui/react`, `class-variance-authority` and `cn` were removed 2026-11-20; `npx shadcn add` brings them back with the first component. Personal-dev-base-wide shadcn/ui adoption, root `Development Base/CLAUDE.md` § Web UI baseline; base=`base` (Base UI), never Radix. Bridged onto the vdWolde Brand Guide tokens and Sora/DM Sans, not the generic preset — see `branding/DESIGN.md` |
 | Styling (2026-09-22) | `tailwindcss`, `@tailwindcss/vite` | `4.3.3` / `4.3.3` — required by shadcn's generated components; isolated to `src/shadcn.css`, `src/styles.css` stays the one hand-written source of truth for this app's own colours |
-| Brand tokens and fonts (2026-11-07) | `src/brand/` — `tokens.css` and the recipe `vdwolde.css` (Brand Guide v1.1), Sora and DM Sans woff2 (SIL OFL) | Copied from the Development Base's `branding/`, not an npm dependency; self-hosted, no CDN. The Base is the source: refresh by copying, do not edit `tokens.css` |
+| Brand tokens and fonts (2026-11-07) | `src/brand/` — `tokens.css` and the recipe `vdwolde.css` (Brand Guide v1.3), Sora and DM Sans woff2 (SIL OFL) | Copied from the Development Base's `branding/`, not an npm dependency; self-hosted, no CDN. The Base is the source: refresh by copying, do not edit `tokens.css` |
 | Icons in the UI | `lucide-react` | Check, cross, trophy, music note and alert icons next to status words (status is never colour alone); already a dependency |
 
 `package.json` owns the exact pins; the versions above were checked against it on 2026-12-12.
@@ -56,18 +56,26 @@ server/
   client-msg.ts   parseClientMsg(): the shape check of every WebSocket message
   spotify.ts      The only SERVER file that knows a Spotify URL — PKCE auth, search, play/pause, playableIds
   game.ts         The one Room; every state transition; hostState()/playerState() view builders
+  recap.ts        Pure: the setlist and the awards at the end of a game
   ws.ts           /ws route: socket<->identity registry, message dispatch, broadcast
   routes.ts       HTTP routes: health, auth, callback, search, pkce
   index.ts        Fastify bootstrap: env, bind, register everything, serve dist/
   game.test.ts    node:test over the pure state transitions
   net.test.ts     node:test over the guard helpers, the onRequest hook, the two login routes (Fastify inject), the public bounce page's script and the real server's caps
   top-tracks.test.ts  node:test over the picker in shared/top-tracks.ts
-  ws.test.ts      node:test over the message parser, the socket routing, removing a player and the song-length
-                  rule (fake sockets, no port)
+  ws.test.ts      node:test over the message parser, the socket routing, removing a player, the taken colours,
+                  the game leader, the song length, the time to answer, Try again and Pause (fake sockets, no port)
   spotify.test.ts node:test over the host login and the token refresh (a stand-in for fetch, never Spotify)
   leaderboard.test.ts  node:test: every top score wins (react-dom/server)
+  phase-text.test.ts   node:test over the lobby task, the guesses per player and the screen reader's sentences
+  standings.test.ts    node:test over the recap, the places, the lobby status and the copied results
   launcher.test.ts     node:test: the launcher's install rule and port check, and the build step
-  brand.test.ts   node:test: every player colour has a CSS rule
+  playback.test.ts     node:test: a song Spotify refuses, and Try again
+  screens.test.ts      node:test over both screens as they run: a lost connection, the keys, the wait for the answer
+  fake-page.ts    The stand-in for the browser page that screens.test.ts renders on
+  spotify-player.test.ts  node:test: what the host tab hears from Spotify's player (a stand-in, never Spotify)
+  transition.test.ts   node:test: a cross-fade between phases never puts an older state back
+  brand.test.ts   node:test: every player colour has a CSS rule, no page loads a CDN font
 src/
   main.tsx        The whole router (host vs. player) + the attribution footer
   HostApp.tsx     Shared-screen display — one file, all phases
@@ -75,8 +83,13 @@ src/
   net.ts          useRoom() — WS connect/reconnect/send, surfaces a `stalled` flag if
                   connecting keeps failing
   spotify-player.ts     Web Playback SDK singleton loader (host tab)
+  host-help.tsx   Host screen: the Spotify setup card and the "no phone yet" card
+  host-parts.tsx  Host screen: theme, time to answer, game leader, who picked whom
   spotify-top-tracks.ts A player's own Spotify PKCE login + top-tracks import (top-tracks mode only)
   ui.tsx          Pieces both screens use (see branding/DESIGN.md)
+  standings.ts    Pure: places, the lobby's status line, the copied results, the pace of the final standings
+  phase-text.ts   Pure: the lobby task, the guesses per player, the screen reader's sentence per phase, the login errors
+  tv-mode.tsx     Host screen on a TV: wake lock, full screen, one key or a remote
   transition.ts   Cross-fade between game phases (View Transitions API)
   styles.css      The app's own layout and player-colour aliases
   shadcn.css      Tailwind and shadcn layers; class names are read from src/ only
@@ -88,15 +101,16 @@ github-pages/
                   deliberately NOT in Vite's public/ (an index.html there can clobber the
                   real build, see below); published standalone. See ADR-006.
   index.html      Tiny landing page for anyone who visits the bare Pages URL directly.
+  mark.svg, fonts/     Copies of the mark and three brand fonts (with their licences), so the pages ask
+                  no other site for anything
 .github/workflows/
   ci.yml          typecheck, test, build on every push/PR
   pages.yml       Publishes github-pages/ as-is (no build step) whenever it changes —
                   see .claude/DECISIONS.md ADR-006
 ```
 
-No `config/` directory — the only two config-shaped constants
-(`DEFAULT_SONGS_PER_PLAYER`, `PLAYER_COLOURS`) live in `shared/types.ts`, where both
-server and client already need them.
+No `config/` directory: the game's constants (`DEFAULT_SONGS_PER_PLAYER`, `PLAYER_COLOURS`, the times) live in
+`shared/types.ts`, where both server and client need them.
 
 ## Naming conventions
 
@@ -139,8 +153,8 @@ export function playerState(playerId: string): PlayerState | null {
 // return { ...room, you };
 ```
 
-**A server mutation that can refuse client input returns a `Result`, never throws** (join,
-rejoin, submit, unsubmit, auto-submit, start, vote). The others ignore a call that does not fit.
+**A server mutation that can refuse a call returns a `Result`, never throws.** Only `skipRound`, `trackEnded`,
+`nextRound`, `holdNextSong` and `retryPlayback` ignore a call that does not fit.
 
 ```ts
 type Result<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string };

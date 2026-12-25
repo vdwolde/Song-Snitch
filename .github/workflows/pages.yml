@@ -1,8 +1,8 @@
 name: Deploy to GitHub Pages
 
-# Publishes ONLY the Spotify OAuth bounce page (github-pages/callback.html) for
-# top-tracks mode's player login — see .claude/DECISIONS.md ADR-006. Nothing else about
-# the game is deployed here: the actual client (both screens) and the game server all
+# Publishes ONLY the folder github-pages/: the Spotify OAuth bounce page (callback.html) for
+# top-tracks mode's player login — see .claude/DECISIONS.md ADR-006 — and a small index page
+# that says what the address is for. The game is not deployed here: the client and the server
 # still run on the host's own laptop, same-origin, same as before GitHub Pages was ever
 # involved. No build step, and deliberately NOT Vite's public/ dir — these files aren't
 # part of the app's own build (Vite's own docs warn against an index.html in public/

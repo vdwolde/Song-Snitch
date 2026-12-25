@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import Fastify from 'fastify';
 import * as game from './game';
-import { hostCookieHeader, isLoopback, isPrivateHost, parseCookie, primaryLanUrl, registerGuard } from './net';
+import { hostCookieHeader, isLoopback, isOtherDevice, isPrivateHost, lanReachable, onFirstLanRequest, parseCookie, primaryLanUrl, registerGuard } from './net';
 import { registerRoutes } from './routes';
 
 const PRIVATE_HOSTS = ['localhost', '127.0.0.1:5178', '[::1]:5178', '::1', '10.1.2.3', '172.16.0.1', '172.31.255.255:80', '192.168.1.5:5178'];
@@ -37,17 +37,17 @@ test('the host cookie is found and decoded by parseCookie, and set HttpOnly, Sam
   assert.equal(hostCookieHeader('tok'), 'songsnitch_host=tok; HttpOnly; SameSite=Lax; Path=/');
 });
 
-// The public bounce page runs its own script here, with a stand-in for the page: what does its button link to?
+// The public bounce page runs its own script here, with a stand-in for the page: what it says, where its button goes,
+// and the address it shows below the button.
 const PAGE = readFileSync(new URL('../github-pages/callback.html', import.meta.url), 'utf8');
-function bounceLink(r: unknown): string | undefined {
-  let link: { href?: string } = {};
-  const box = { innerHTML: '', querySelector: () => ({}), appendChild: (a: typeof link) => (link = a) };
-  const search = `?${new URLSearchParams({ code: 'c d', state: JSON.stringify({ r }) })}`;
-  const page = { location: { search }, document: { getElementById: () => box, createElement: () => ({}) }, URL, URLSearchParams };
+function bounce(query: Record<string, string>): { said: string; href?: string; shown?: string } {
+  const added: { href?: string; textContent?: string }[] = [];
+  const message = { textContent: '' };
+  const box = { innerHTML: '', querySelector: () => message, appendChild: (element: (typeof added)[number]) => added.push(element) };
+  const page = { location: { search: `?${new URLSearchParams(query)}` }, document: { getElementById: () => box, createElement: () => ({}) }, URL, URLSearchParams };
   runInNewContext(PAGE.match(/<script>([\s\S]*)<\/script>/)![1], page);
-  return link.href;
+  return { said: message.textContent, href: added[0]?.href, shown: added[1]?.textContent };
 }
-
 test('the public bounce page links only to an http(s) address on the local network', () => {
   const rows: [unknown, string?][] = [
     ['javascript://localhost/%0Aalert(1)//'], // has a private host too
@@ -66,8 +66,48 @@ test('the public bounce page links only to an http(s) address on the local netwo
   ];
   for (const [r, to] of rows) {
     const expected = to && `${to}/#code=c%20d&state=${encodeURIComponent(JSON.stringify({ r }))}`;
-    assert.equal(bounceLink(r), expected, String(r));
+    const page = bounce({ code: 'c d', state: JSON.stringify({ r }) });
+    assert.equal(page.href, expected, String(r));
+    assert.equal(page.shown, to && `Your game is at ${new URL(to).host}`, String(r)); // a guest can compare it with the big screen
   }
+});
+
+test('a failed login on the bounce page leads back to a local game only, without the login code', () => {
+  const state = (r: string) => JSON.stringify({ r });
+  const local = state('http://192.168.1.5:5178/x?code=no');
+  const denied = bounce({ error: 'access_denied', state: local, code: 'secret' });
+  assert.equal(denied.href, 'http://192.168.1.5:5178/');
+  assert.equal(denied.said, 'Spotify was not connected.');
+  assert.equal(bounce({ error: 'server_error', state: local }).href, 'http://192.168.1.5:5178/');
+  assert.doesNotMatch(bounce({ error: '<b>x', state: local }).said, /<b>/, 'the page repeats the code it got');
+  assert.equal(bounce({ state: local }).href, 'http://192.168.1.5:5178/', 'no code at all');
+  for (const bad of [state('http://example.com'), state('javascript://localhost/%0Aalert(1)//'), 'null', 'not json']) {
+    const result = bounce({ error: 'access_denied', state: bad });
+    assert.equal(result.href, undefined, bad);
+    assert.match(result.said, /Go back to Song Snitch/, bad);
+  }
+});
+
+// Runs before the guard cases below, which send the first request of a phone.
+test('the first request of another device, not of this computer itself, marks the network as working', async (t) => {
+  const own = { Wi: [{ address: '192.168.1.5' }, { address: 'fe80::1' }] } as unknown as ReturnType<typeof os.networkInterfaces>;
+  for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '192.168.1.5', '::ffff:192.168.1.5', 'fe80::1']) {
+    assert.equal(isOtherDevice(ip, own), false, ip);
+  }
+  assert.equal(isOtherDevice('::ffff:192.168.1.20', own), true);
+  const read = t.mock.method(os, 'networkInterfaces', () => own);
+  assert.deepEqual([isOtherDevice('127.0.0.1'), read.mock.callCount()], [false, 0], 'the host page asks Windows for its addresses');
+  assert.deepEqual([isOtherDevice('192.168.1.5'), read.mock.callCount()], [false, 1]);
+
+  const first = Fastify();
+  registerGuard(first);
+  let told = 0;
+  onFirstLanRequest(() => told++);
+  await first.inject({ url: '/', headers: { host: '127.0.0.1:5178' }, remoteAddress: '127.0.0.1' });
+  assert.deepEqual([lanReachable(), told], [false, 0]);
+  await first.inject({ url: '/', headers: { host: '192.168.1.5:5178' }, remoteAddress: '203.0.113.9' });
+  await first.inject({ url: '/', headers: { host: '192.168.1.5:5178' }, remoteAddress: '203.0.113.9' });
+  assert.deepEqual([lanReachable(), told], [true, 1]);
 });
 
 const app = Fastify();
@@ -96,6 +136,11 @@ test('the guard refuses a public Host or Origin, and keeps the host screen and t
   for (const [label, url, headers, remoteAddress, status] of GUARD_CASES) {
     assert.equal((await app.inject({ url, headers, remoteAddress })).statusCode, status, label);
   }
+  // A guest who types /host on a phone gets a link to the player screen; the API keeps answering in JSON.
+  const page = await app.inject({ url: '/host', headers: LAN, remoteAddress: PHONE });
+  assert.match(String(page.headers['content-type']), /^text\/html/);
+  assert.match(page.body, /<a href="\/">/);
+  assert.deepEqual((await app.inject({ url: '/api/host/token', headers: LAN, remoteAddress: PHONE })).json(), { error: 'Forbidden' });
 });
 
 test('only this PC can start or finish the host login, and nobody gets the host token or a search without the right key', async (t) => {
@@ -106,6 +151,19 @@ test('only this PC can start or finish the host login, and nobody gets the host 
   for (const url of ['/auth/login', '/callback?code=c&state=s', '/callback?error=denied']) {
     assert.equal((await login.inject({ url, remoteAddress: '192.168.1.20' })).statusCode, 403, url);
     assert.equal((await login.inject({ url, remoteAddress: '127.0.0.1' })).statusCode, 302, url);
+  }
+  for (const [query, code] of [['error=access_denied', 'cancelled'], ['error=server_error', 'failed'], ['code=c&state=s', 'expired']]) {
+    const { location } = (await login.inject({ url: `/callback?${query}`, remoteAddress: '127.0.0.1' })).headers;
+    assert.equal(new URL(String(location)).search, `?error=${code}`, query);
+  }
+  // The open status route: exactly these keys, so no token or client ID.
+  const before = process.env.SPOTIFY_CLIENT_ID;
+  t.after(() => (before === undefined ? delete process.env.SPOTIFY_CLIENT_ID : (process.env.SPOTIFY_CLIENT_ID = before)));
+  for (const [clientId, configured] of [['', false], ['x', true]] as const) {
+    process.env.SPOTIFY_CLIENT_ID = clientId;
+    const status = (await login.inject({ url: '/api/host/status', remoteAddress: '192.168.1.20' })).json();
+    assert.match(status.redirectUri, /^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    assert.deepEqual(status, { authed: false, user: null, configured, redirectUri: status.redirectUri });
   }
   const headers = { cookie: 'songsnitch_host=wrong' };
   assert.equal((await login.inject({ url: '/api/host/token', headers, remoteAddress: '127.0.0.1' })).statusCode, 403, 'the host token without the host session');

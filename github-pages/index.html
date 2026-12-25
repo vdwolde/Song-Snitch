@@ -4,31 +4,47 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Song Snitch</title>
+<link rel="icon" type="image/svg+xml" href="mark.svg" />
 <style>
-  /* vdWolde Brand Guide v1.1 values, inlined: this single file is published to GitHub Pages on
-     its own, so it cannot import src/brand/. Dark Mode default, Light Mode follows the system. */
-  :root { color-scheme: dark light; --ground: #0F1115; --text: #F2F3F5; --danger-text: #F2555A; }
+  /* vdWolde Brand Guide v1.3 values, inlined: this folder is published to GitHub Pages on its own,
+     so it cannot import src/brand/. The fonts and the mark are copies beside this page, so it asks
+     no other site for anything. Dark Mode default, Light Mode follows the system. */
+  @font-face { font-family: 'Sora'; font-weight: 700; font-display: swap; src: url('fonts/sora-latin-700-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'DM Sans'; font-weight: 400; font-display: swap; src: url('fonts/dm-sans-latin-400-normal.woff2') format('woff2'); }
+  :root { color-scheme: dark light; --ground: #0F1115; --text: #F2F3F5; --ring: #F5A524; --glow: 0.18; }
   @media (prefers-color-scheme: light) {
-    :root { --ground: #F3F4F6; --text: #15171C; --danger-text: #9D373A; }
+    :root { --ground: #F3F4F6; --text: #15171C; --ring: #9F6B17; --glow: 0.1; }
   }
   body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100svh;
+    box-sizing: border-box;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
     padding: 1.5rem;
     text-align: center;
-    background: var(--ground);
+    background: radial-gradient(120% 45% at 50% 100%, rgb(245 165 36 / var(--glow)), transparent 70%) var(--ground);
     color: var(--text);
-    font-family: system-ui, sans-serif;
+    font: 400 1rem/1.55 'DM Sans', system-ui, sans-serif;
   }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: 32rem; }
+  h1 { margin: 0.75rem 0 0.5rem; font: 700 1.75rem/1.2 'Sora', system-ui, sans-serif; letter-spacing: -0.015em; }
+  p { margin: 0.5rem 0; text-wrap: pretty; } /* in a flex column margins do not collapse */
+  a { color: inherit; text-underline-offset: 3px; }
+  a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  footer { margin: 1.5rem 0 0; font-size: 0.9375rem; }
 </style>
 </head>
 <body>
-<div>
-  <p>Song Snitch runs on the host's own laptop, not here — this page only helps with Spotify login.</p>
-  <p>Ask the host for the room's join link or QR code.</p>
-</div>
+<main>
+  <img src="mark.svg" width="64" height="64" alt="" />
+  <h1>Song Snitch</h1>
+  <p>A party game: friends add songs from Spotify, and everyone guesses who added each one.</p>
+  <p>The game runs on the host's own laptop, not here. This page only helps with the Spotify login, so ask the host for the join link or QR code.</p>
+  <p><a href="https://github.com/vdwolde/Song-Snitch">Song Snitch on GitHub</a></p>
+</main>
+<footer>By <a href="https://vdwolde.com/">vdWolde</a></footer>
 </body>
 </html>

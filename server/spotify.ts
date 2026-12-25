@@ -2,7 +2,7 @@
 // Code + PKCE (no client secret exists anywhere in this project — see
 // .claude/SECURITY.md), token refresh with rotation, catalog search, and playback.
 import { createHash, randomBytes } from 'node:crypto';
-import type { TrackInfo } from '../shared/types';
+import type { LoginError, TrackInfo } from '../shared/types';
 import { toTrackInfo, type SpotifyTrackLike } from '../shared/top-tracks';
 
 // A function, not a top-level constant: ES module imports evaluate before index.ts's
@@ -91,8 +91,8 @@ function postToken(body: URLSearchParams): Promise<Response> {
 export async function handleCallback(
   code: string,
   state: string,
-): Promise<{ ok: true; sessionToken: string } | { ok: false; message: string }> {
-  if (!pending || pending.state !== state) return { ok: false, message: 'Login attempt expired — try again.' };
+): Promise<{ ok: true; sessionToken: string } | { ok: false; error: LoginError }> {
+  if (!pending || pending.state !== state) return { ok: false, error: 'expired' };
   const { verifier, redirectUri } = pending;
   pending = null;
 
@@ -104,17 +104,15 @@ export async function handleCallback(
     code_verifier: verifier,
   });
   const res = await postToken(body);
-  if (!res.ok) return { ok: false, message: `Spotify login failed (${res.status})` };
+  if (!res.ok) return { ok: false, error: 'failed' };
   const data = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
   const next = { access: data.access_token, refresh: data.refresh_token, expiresAt: Date.now() + data.expires_in * 1000 };
 
   // The new token replaces the old one only after these checks: a second login that fails leaves the first one.
   const me = await fetch(`${API_BASE}/me`, { headers: { Authorization: `Bearer ${next.access}` } });
-  if (!me.ok) return { ok: false, message: 'Could not read the Spotify profile.' };
+  if (!me.ok) return { ok: false, error: 'profile' };
   const profile = (await me.json()) as { display_name: string | null; product: string; country: string };
-  if (profile.product !== 'premium') {
-    return { ok: false, message: 'Spotify Premium is required to host — this account is not Premium.' };
-  }
+  if (profile.product !== 'premium') return { ok: false, error: 'not-premium' };
   token = next;
   hostUser = profile.display_name ?? 'Host';
   hostCountry = profile.country ?? null;
@@ -208,7 +206,7 @@ export async function search(q: string): Promise<TrackInfo[]> {
 // player's auto-imported songs are accepted — see server/game.ts::autoSubmit. On any
 // failure this fails OPEN (assumes playable): a party game shouldn't hang on a
 // transient Spotify blip, and a genuine 403 at playback still falls back to the host's
-// existing Skip button.
+// "Reveal the answer".
 export async function playableIds(ids: string[], market: string | null): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const params = new URLSearchParams({ ids: ids.join(',') });

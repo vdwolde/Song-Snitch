@@ -11,7 +11,7 @@ import { buildPool, orderByWeightedRandom, toTrackInfo, type RankedTracks, type 
 // server, which can never be a valid redirect_uri, so this points at a small static
 // page instead. Not shared with the host's login (that reverted to a direct
 // server-side redirect, see ADR-006) — this one is player-only.
-const REDIRECT_URI = 'https://vdwolde.github.io/Song-Snitch/callback.html';
+export const PLAYER_REDIRECT_URI = 'https://vdwolde.github.io/Song-Snitch/callback.html';
 const SESSION_KEY = 'songsnitch-pkce';
 const RECENT_KEY_PREFIX = 'songsnitch-recent-';
 const RECENT_LIMIT = 30;
@@ -100,7 +100,7 @@ export async function startImport(): Promise<void> {
   const params = new URLSearchParams({
     client_id: clientId,
     response_type: 'code',
-    redirect_uri: REDIRECT_URI,
+    redirect_uri: PLAYER_REDIRECT_URI,
     code_challenge_method: 'S256',
     code_challenge: challenge,
     state,
@@ -136,7 +136,7 @@ export async function completeImport(): Promise<{ candidates: TrackInfo[]; spoti
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code,
-      redirect_uri: REDIRECT_URI,
+      redirect_uri: PLAYER_REDIRECT_URI,
       client_id: pending.clientId,
       code_verifier: pending.verifier,
     }),
