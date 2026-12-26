@@ -4,11 +4,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import os from 'node:os';
 import { test } from 'node:test';
-import { runInNewContext } from 'node:vm';
 import Fastify from 'fastify';
 import * as game from './game';
 import { hostCookieHeader, isLoopback, isOtherDevice, isPrivateHost, lanReachable, onFirstLanRequest, parseCookie, primaryLanUrl, registerGuard } from './net';
@@ -35,57 +33,6 @@ test('the host cookie is found and decoded by parseCookie, and set HttpOnly, Sam
   assert.equal(parseCookie('songsnitch_host=%', 'songsnitch_host'), undefined);
   assert.equal(parseCookie('ax; a=1', 'a'), '1');
   assert.equal(hostCookieHeader('tok'), 'songsnitch_host=tok; HttpOnly; SameSite=Lax; Path=/');
-});
-
-// The public bounce page runs its own script here, with a stand-in for the page: what it says, where its button goes,
-// and the address it shows below the button.
-const PAGE = readFileSync(new URL('../github-pages/callback.html', import.meta.url), 'utf8');
-function bounce(query: Record<string, string>): { said: string; href?: string; shown?: string } {
-  const added: { href?: string; textContent?: string }[] = [];
-  const message = { textContent: '' };
-  const box = { innerHTML: '', querySelector: () => message, appendChild: (element: (typeof added)[number]) => added.push(element) };
-  const page = { location: { search: `?${new URLSearchParams(query)}` }, document: { getElementById: () => box, createElement: () => ({}) }, URL, URLSearchParams };
-  runInNewContext(PAGE.match(/<script>([\s\S]*)<\/script>/)![1], page);
-  return { said: message.textContent, href: added[0]?.href, shown: added[1]?.textContent };
-}
-test('the public bounce page links only to an http(s) address on the local network', () => {
-  const rows: [unknown, string?][] = [
-    ['javascript://localhost/%0Aalert(1)//'], // has a private host too
-    ['javascript://192.168.1.5/%0Aalert(1)//'],
-    ['http://192.168.1.5:5178', 'http://192.168.1.5:5178'],
-    ['http://192.168.1.5:5178/', 'http://192.168.1.5:5178'],
-    ['https://10.0.0.2', 'https://10.0.0.2'],
-    ['http://localhost:5173', 'http://localhost:5173'],
-    ['HTTP://192.168.1.5:5178/a?b#c', 'http://192.168.1.5:5178'], // built from the parsed address
-    ['data://localhost/,x'],
-    ['ftp://192.168.1.5'],
-    ['http://example.com'],
-    ['http://192.168.1.5@example.com'],
-    ['not an address'],
-    [5],
-  ];
-  for (const [r, to] of rows) {
-    const expected = to && `${to}/#code=c%20d&state=${encodeURIComponent(JSON.stringify({ r }))}`;
-    const page = bounce({ code: 'c d', state: JSON.stringify({ r }) });
-    assert.equal(page.href, expected, String(r));
-    assert.equal(page.shown, to && `Your game is at ${new URL(to).host}`, String(r)); // a guest can compare it with the big screen
-  }
-});
-
-test('a failed login on the bounce page leads back to a local game only, without the login code', () => {
-  const state = (r: string) => JSON.stringify({ r });
-  const local = state('http://192.168.1.5:5178/x?code=no');
-  const denied = bounce({ error: 'access_denied', state: local, code: 'secret' });
-  assert.equal(denied.href, 'http://192.168.1.5:5178/');
-  assert.equal(denied.said, 'Spotify was not connected.');
-  assert.equal(bounce({ error: 'server_error', state: local }).href, 'http://192.168.1.5:5178/');
-  assert.doesNotMatch(bounce({ error: '<b>x', state: local }).said, /<b>/, 'the page repeats the code it got');
-  assert.equal(bounce({ state: local }).href, 'http://192.168.1.5:5178/', 'no code at all');
-  for (const bad of [state('http://example.com'), state('javascript://localhost/%0Aalert(1)//'), 'null', 'not json']) {
-    const result = bounce({ error: 'access_denied', state: bad });
-    assert.equal(result.href, undefined, bad);
-    assert.match(result.said, /Go back to Song Snitch/, bad);
-  }
 });
 
 // Runs before the guard cases below, which send the first request of a phone.

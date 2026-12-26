@@ -231,7 +231,7 @@ exception is the Spotify login bounce page for top-tracks mode, see
 
 | What | Where | Trigger |
 | --- | --- | --- |
-| The `github-pages/` folder (`callback.html`, `index.html`) | GitHub Pages | `.github/workflows/pages.yml`, when a file there changes |
+| The `github-pages/` folder (`callback.html`, `index.html`) | GitHub Pages | `.github/workflows/pages.yml`, when a file there or the workflow itself changes, and only if its tests pass |
 | Server, host screen, player screen | The host's own laptop | `Start Song Snitch.bat` — never deployed. `npm start` serves this PC only |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

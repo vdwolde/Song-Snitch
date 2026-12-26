@@ -1,0 +1,13 @@
+version: 2
+
+# Only the pinned actions of the workflows. npm packages are upgraded by hand.
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14 # time for others to find a bad release first
+    groups:
+      actions:
+        patterns: ['*']

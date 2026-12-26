@@ -61,7 +61,9 @@ server/
   routes.ts       HTTP routes: health, auth, callback, search, pkce
   index.ts        Fastify bootstrap: env, bind, register everything, serve dist/
   game.test.ts    node:test over the pure state transitions
-  net.test.ts     node:test over the guard helpers, the onRequest hook, the two login routes (Fastify inject), the public bounce page's script and the real server's caps
+  net.test.ts     node:test over the guard helpers, the onRequest hook, the two login routes (Fastify inject) and the real server's caps
+  bounce-page.test.ts  node:test over github-pages/: the files that go online, the sites they name, and the bounce page's
+                  script. Node's own modules only: the deploy runs it without npm packages
   top-tracks.test.ts  node:test over the picker in shared/top-tracks.ts
   ws.test.ts      node:test over the message parser, the socket routing, removing a player, the taken colours,
                   the game leader, the song length, the time to answer, Try again and Pause (fake sockets, no port)
@@ -104,9 +106,10 @@ github-pages/
   mark.svg, fonts/     Copies of the mark and three brand fonts (with their licences), so the pages ask
                   no other site for anything
 .github/workflows/
-  ci.yml          typecheck, test, build on every push/PR
-  pages.yml       Publishes github-pages/ as-is (no build step) whenever it changes —
-                  see .claude/DECISIONS.md ADR-006
+  ci.yml          typecheck, test, build on a push to main and on a PR, unless only docs or brand images changed
+  pages.yml       Tests github-pages/, then publishes it as-is (no build step) whenever it or this
+                  workflow changes — see .claude/DECISIONS.md ADR-006 and ADR-012
+.github/dependabot.yml  A monthly pull request that raises the pinned actions; no npm packages
 ```
 
 No `config/` directory: the game's constants (`DEFAULT_SONGS_PER_PLAYER`, `PLAYER_COLOURS`, the times) live in

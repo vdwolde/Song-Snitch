@@ -100,7 +100,7 @@ over the same WiFi; a bare `npm start` stays on `127.0.0.1` unless `BIND_LAN=1` 
 `/api/health` is the standard health endpoint; the launcher does not use it.
 
 The one exception is the `github-pages/` folder, published to **GitHub Pages** by
-`.github/workflows/pages.yml` (an upload, no build step) whenever it changes: `callback.html`,
+`.github/workflows/pages.yml` (its tests, then an upload, no build step) whenever it changes: `callback.html`,
 the OAuth bounce page for a top-tracks player's own login (a LAN address can never be a
 `redirect_uri`), and a small `index.html`. It has no server logic and no role in manual mode.
 See [DECISIONS.md](DECISIONS.md) ADR-004 and ADR-006; ADR-006 also says why the two screens

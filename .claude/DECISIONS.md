@@ -9,6 +9,24 @@ storage shape, an accepted trade-off, or anything you had to argue yourself out 
 
 ---
 
+## ADR-012 — The workflows trust nobody, use no npm cache, and test the login page before it goes online
+
+- **Decision:** (2026-12-26) both workflows start with no rights, and every action is pinned to a full commit.
+  CI has no npm cache. The Pages deploy has two jobs: the first runs `server/bounce-page.test.ts` and packs the
+  folder, the second only publishes and is the only one with write rights. A new file in `github-pages/` goes
+  online only after it is in the list in that test.
+- **Context:** the repo is public (ADR-007), so a stranger's pull request runs code in CI, and a Spotify login
+  passes through `callback.html`. The deploy did not wait for any test. On 2026-12-25 it failed: GitHub's artifact
+  list was still empty 0.3 s after the upload (actions/deploy-pages issue 451).
+- **Consequence:** the bounce page's tests may import Node's own modules only, so the deploy needs no `npm ci` and
+  no npm package can change the files. A late artifact list costs one retry after a minute, not a failed deploy.
+- **Rejected:** the npm cache of `setup-node` (14 runs with it: median 6.6 s to restore and install, worst 28.7 s;
+  2 runs without it: 4.2 and 7.7 s); a job per check (the three take 3 to 5 s together, less than a second
+  runner's setup); a pinned hash of `callback.html` (every deploy is a change of these files, so it would always
+  need an update too).
+
+---
+
 ## ADR-011 — A game leader's phone, votes in the open after a round, and a time to answer
 
 - **Decision:** (owner, 2026-12-25) the host can name one player as game leader, whose phone may send

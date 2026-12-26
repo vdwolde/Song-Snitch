@@ -1,19 +1,42 @@
 name: CI
 
+# No check reads the ignored paths: the agent docs, the brand images and the README. Most pushes to main
+# touch nothing else.
 on:
   push:
+    branches: [main]
+    paths-ignore: ['**.md', '.claude/**', 'branding/**']
   pull_request:
+    paths-ignore: ['**.md', '.claude/**', 'branding/**']
+  workflow_dispatch:
+
+# This repo is public, so a pull request runs the code of a stranger here: no secrets, no write rights.
+permissions: {}
+
+# A new push to a pull request stops the run it replaces. A run on main is never stopped halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  # One job: the three checks take 3 to 5 seconds together, less than the setup of a second runner.
+  check:
+    name: Typecheck, test and build
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read # to check out the code
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "22" # Vite 8 needs 22.12 or newer
-          cache: npm
-      - run: npm ci
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22" # the oldest line this app supports: Vite 8 needs 22.12 or newer
+          # No npm cache on purpose, see .claude/DECISIONS.md ADR-012.
+          package-manager-cache: false
+      # No package needs its install script here: esbuild finds its binary without it.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
