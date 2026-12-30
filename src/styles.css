@@ -101,10 +101,19 @@ body {
   color: var(--primary-foreground);
 }
 /* On a filled surface the two colours change places, or the selection would not show. */
-:is(.primary, .swatch, .guess.selected)::selection,
-.guess.selected ::selection {
+.primary::selection {
   background: var(--primary-foreground);
   color: var(--primary);
+}
+/* The same on a player's colour, which can be the signal colour itself. */
+:is(.swatch, .swatch-button:not(:disabled), .answer-card, .guess.selected)::selection,
+:is(.answer-card, .guess.selected) ::selection {
+  background: var(--ink);
+  color: var(--player-colour, var(--primary));
+}
+:is(.answer-card, .guess.selected) .swatch::selection {
+  background: var(--player-colour, var(--primary));
+  color: var(--ink);
 }
 html {
   scrollbar-color: var(--muted-foreground) transparent;
