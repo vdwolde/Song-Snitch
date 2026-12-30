@@ -44,10 +44,10 @@ new UI work. `src/styles.css`'s "shadcn bridge" maps shadcn's semantic tokens on
 | --- | --- |
 | `--ground`, `--surface`, `--raised`, `--edge`, `--control-edge` | Page, cards and rows, disabled and raised surface, hairlines, control borders (swap with the system scheme) |
 | `--text`, `--text-muted` | Primary and secondary text |
-| `--signal-ui` | The one primary button per view, the winner's border, the "it was your song" card |
+| `--signal-ui` | The one primary button per view, the winner's border, the "it was your song" card, selected text (with `--ink`) |
 | `--signal-text` | Coloured text and icons: amber light shade in Dark Mode, `#956416` in Light Mode (never the vivid amber) |
 | `--state-hover`, `--state-pressed` | A button under the pointer, and while it is pressed |
-| `--signal-ring` | The 2 px focus ring: vivid in Dark Mode, the deep shade in Light Mode |
+| `--signal-ring` | The 2 px focus ring and the text caret: vivid in Dark Mode, the deep shade in Light Mode |
 | `--ok` / `--ok-text`, `--danger` / `--danger-text` | Right-guess card, error banner. Always with an icon and words. Red is for errors only |
 | `--ink` | Dark label (`#0F1115`) on any vivid fill, signal or player colour, in both modes |
 

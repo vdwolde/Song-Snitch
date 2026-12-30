@@ -95,6 +95,24 @@ body {
   font-family: var(--font-body);
 }
 
+/* The parts the browser draws, in the brand's colours: selected text, scrollbar, text caret. */
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+/* On a filled surface the two colours change places, or the selection would not show. */
+:is(.primary, .swatch, .guess.selected)::selection,
+.guess.selected ::selection {
+  background: var(--primary-foreground);
+  color: var(--primary);
+}
+html {
+  scrollbar-color: var(--muted-foreground) transparent;
+}
+input {
+  caret-color: var(--ring);
+}
+
 h1,
 h2 {
   margin: 0 0 0.5rem;
