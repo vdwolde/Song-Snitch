@@ -356,12 +356,14 @@ select {
   width: 100%;
   transition:
     border-color var(--duration-fast),
+    background-color var(--duration-fast),
     box-shadow var(--duration-fast);
 }
 @media (hover: hover) {
   input:hover,
   select:hover {
     border-color: var(--text-muted);
+    background-color: var(--field-hover);
   }
 }
 /* The browser's arrow stands in the round corner of the pill: the recipe's own arrow, 14 px from the edge. */
