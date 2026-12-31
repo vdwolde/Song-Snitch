@@ -1,5 +1,5 @@
 // Guards the brand wiring that a typecheck cannot see: every player colour in the wire
-// contract has a CSS rule, and the app loads no CDN fonts (Brand Guide v1.3: self-hosted).
+// contract has a CSS rule, and the app loads no CDN fonts (Brand Guide v1.7: self-hosted).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

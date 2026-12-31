@@ -6,14 +6,20 @@
 <title>Song Snitch</title>
 <link rel="icon" type="image/svg+xml" href="mark.svg" />
 <style>
-  /* vdWolde Brand Guide v1.3 values, inlined: this folder is published to GitHub Pages on its own,
+  /* vdWolde Brand Guide v1.7 values, inlined: this folder is published to GitHub Pages on its own,
      so it cannot import src/brand/. The fonts and the mark are copies beside this page, so it asks
      no other site for anything. Dark Mode default, Light Mode follows the system. */
   @font-face { font-family: 'Sora'; font-weight: 700; font-display: swap; src: url('fonts/sora-latin-700-normal.woff2') format('woff2'); }
   @font-face { font-family: 'DM Sans'; font-weight: 400; font-display: swap; src: url('fonts/dm-sans-latin-400-normal.woff2') format('woff2'); }
-  :root { color-scheme: dark light; --ground: #0F1115; --text: #F2F3F5; --ring: #F5A524; --glow: 0.18; }
+  :root {
+    color-scheme: dark light; --ground: #0F1115; --text: #F2F3F5; --ring: #FACE87;
+    --glow-rest: inset 0 -1px 0 0 rgb(254 216 151 / 0.44), inset 0 -3px 5px -3px rgb(245 165 36 / 0.36), inset 0 -15px 20px -12px rgb(187 111 3 / 0.4), inset 0 -41px 48px -33px rgb(187 111 3 / 0.22);
+  }
   @media (prefers-color-scheme: light) {
-    :root { --ground: #F3F4F6; --text: #15171C; --ring: #9F6B17; --glow: 0.1; }
+    :root {
+      --ground: #F3F4F6; --text: #15171C; --ring: #956416;
+      --glow-rest: inset 0 -1px 0 0 rgb(187 111 3 / 0.7), inset 0 -3px 5px -3px rgb(245 165 36 / 0.2), inset 0 -15px 20px -12px rgb(254 216 151 / 0.36), inset 0 -41px 48px -33px rgb(254 216 151 / 0.18);
+    }
   }
   body {
     margin: 0;
@@ -25,16 +31,29 @@
     align-items: center;
     padding: 1.5rem;
     text-align: center;
-    background: radial-gradient(120% 45% at 50% 100%, rgb(245 165 36 / var(--glow)), transparent 70%) var(--ground);
+    position: relative;
+    isolation: isolate;
+    background: var(--ground);
     color: var(--text);
     font: 400 1rem/1.55 'DM Sans', system-ui, sans-serif;
   }
+  /* The light of the window: a fixed layer on the lower edge, under the content. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    box-shadow: var(--glow-rest);
+  }
   main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: 32rem; }
-  h1 { margin: 0.75rem 0 0.5rem; font: 700 1.75rem/1.2 'Sora', system-ui, sans-serif; letter-spacing: -0.015em; }
+  h1 { margin: 0.75rem 0 0.5rem; font: 700 1.75rem/1.2 'Sora', system-ui, sans-serif; letter-spacing: 0.0055em; }
   p { margin: 0.5rem 0; text-wrap: pretty; } /* in a flex column margins do not collapse */
   a { color: inherit; text-underline-offset: 3px; }
   a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   footer { margin: 1.5rem 0 0; font-size: 0.9375rem; }
+  footer a { text-decoration: none; }
+  footer a:is(:hover, :active) { text-decoration: underline; text-underline-offset: 4px; }
 </style>
 </head>
 <body>

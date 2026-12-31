@@ -1,11 +1,14 @@
-/* Song Snitch: vdWolde Brand Guide v1.3, signal Amber, glow High (large display type, vivid
-   player colours, a game shown on shared screens). Tokens, fonts and the backlight come from
-   src/brand/ (loaded before this file in main.tsx); this file holds only the app's own layout
-   and the shadcn bridge. Dark Mode is the default, Light Mode follows the system. */
+/* Song Snitch: vdWolde Brand Guide v1.7, signal Amber (large display type, vivid player
+   colours, a game shown on shared screens). Tokens, fonts, the light of the window and the
+   Rim Light come from src/brand/ (loaded before this file in main.tsx); this file holds only
+   the app's own layout, its controls and the shadcn bridge. Dark Mode is the default, Light
+   Mode follows the system. */
 
 :root {
-  /* Dark ink for any label that sits on a vivid fill (signal or player colour), in both modes. */
-  --ink: var(--neutral-dark-ground);
+  /* The ink label of the guide, on any vivid fill (signal or player colour), in both modes. */
+  --ink: var(--on-signal);
+  /* A pressed neutral control sinks in (brand.json states). */
+  --pressed-shadow: inset 0 2px 5px light-dark(rgba(21, 23, 28, 0.18), rgba(0, 0, 0, 0.5));
 
   /* The beat of the last screen: every step of the final standings and the awards waits this long.
      src/standings.ts has the same number (FINALE_STEP_MS): the screen reader waits for the winner too. */
@@ -33,14 +36,14 @@
   --popover: var(--surface);
   --popover-foreground: var(--text);
   --primary: var(--signal-ui);
-  --primary-foreground: var(--ink);
+  --primary-foreground: var(--on-signal);
   --secondary: var(--raised);
   --secondary-foreground: var(--text);
   --muted: var(--raised);
   --muted-foreground: var(--text-muted);
-  --accent-surface: var(--raised);
+  --accent-surface: var(--state-hover);
   --accent-surface-foreground: var(--text);
-  --destructive: var(--danger);
+  --destructive: var(--danger-text);
   --border: var(--edge);
   --input: var(--control-edge);
   --ring: var(--signal-ring);
@@ -93,6 +96,23 @@ body {
   min-height: 100svh; /* 100vh is the height without the phone's toolbar: a short page would scroll */
   color: var(--text);
   font-family: var(--font-body);
+}
+
+/* The light of the window shows what the app is doing. Each screen names its state on <main data-glow>
+   (rest, ready or working); ready is the recipe's default. One lit surface: the window, never a card. */
+.vdw-lit-page:has(main[data-glow='rest'])::before {
+  box-shadow: var(--glow-rest);
+}
+.vdw-lit-page:has(main[data-glow='working'])::before {
+  box-shadow: var(--glow-working);
+}
+
+/* A TV is seen from 3 m: there the window's light grows with it. The token values are drawn for a card of 250 px,
+   and the guide draws none for a window of 1080 px: twice the size keeps the state readable from the couch. */
+@media (min-width: 96rem) and (min-height: 52rem) {
+  .vdw-lit-page:has(main.host)::before {
+    zoom: 2;
+  }
 }
 
 /* The parts the browser draws, in the brand's colours: selected text, scrollbar, text caret. */
@@ -178,7 +198,7 @@ p {
   margin: 0;
   font: var(--type-heading-1);
   font-size: 1.75rem;
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-heading-1);
 }
 
 .status-line {
@@ -206,7 +226,7 @@ p {
   color: var(--danger-text);
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   border: 1px solid var(--danger);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-overlay); /* a banner can wrap: no pill */
   padding: var(--space-8) var(--space-12);
 }
 /* The close button fills the banner's height through its padding; only its 44 px touch size makes the banner 3 px taller. */
@@ -242,7 +262,8 @@ main > .error {
 .player {
   overflow-wrap: anywhere;
 }
-/* Buttons: secondary by default (hairline edge), the signal fill only on the one primary action. */
+/* Buttons: pills of 40 px, secondary by default (raised, control edge); the energy fill only on the one primary
+   action, 54 px. Hover adds light, pressed takes it away, disabled is neutral and never faded. */
 button,
 a.button {
   display: inline-flex;
@@ -250,68 +271,122 @@ a.button {
   justify-content: center;
   gap: var(--space-8);
   min-height: 2.5rem;
-  padding: 0 var(--space-16);
+  padding: 0 1.125rem;
   font-family: var(--font-body);
   font-size: 1rem;
   font-weight: 600;
   color: var(--text);
-  background: var(--surface);
+  background: var(--raised);
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   cursor: pointer;
   touch-action: manipulation;
   transition:
     background-color var(--duration-fast) var(--ease-enter),
+    border-color var(--duration-fast) var(--ease-enter),
+    color var(--duration-fast) var(--ease-enter),
+    box-shadow var(--duration-fast) var(--ease-enter),
     transform var(--duration-fast) var(--ease-enter);
 }
 button.primary,
 a.button.primary {
-  min-height: 3rem;
-  color: var(--ink);
-  background: var(--signal-ui);
+  min-height: 3.375rem;
+  padding: 0 1.5rem;
+  color: var(--on-signal);
+  background: var(--energy-fill) border-box;
   border-color: transparent;
 }
 @media (hover: hover) {
   button:hover:not(:disabled),
   a.button:hover {
     background: var(--state-hover);
+    border-color: var(--text-muted);
   }
   button.primary:hover:not(:disabled),
   a.button.primary:hover {
-    background: var(--signal-hover);
+    background: var(--energy-fill-hover) border-box;
+    border-color: transparent;
+    box-shadow: var(--energy-hover-glow);
   }
 }
 button:active:not(:disabled),
 a.button:active {
   background: var(--state-pressed);
-  transform: translateY(1px);
+  box-shadow: var(--pressed-shadow);
+  transform: scale(0.97);
 }
 button.primary:active:not(:disabled),
 a.button.primary:active {
-  background: var(--signal-pressed);
+  background: var(--signal-ui);
+  box-shadow: var(--energy-pressed-shadow);
 }
 button:disabled {
   color: var(--text-subtle);
   background: var(--raised);
   border-color: var(--edge);
+  box-shadow: none;
   cursor: not-allowed;
+}
+/* The button that started the work: neutral, with the Rim Light of the recipe in place of its edge (also while it
+   is disabled for the moment). */
+button.vdw-working,
+button.vdw-working:is(:hover, :active, :disabled) {
+  color: var(--text);
+  background: var(--raised);
+  border-color: transparent;
+  box-shadow: var(--rim-bloom);
+  transform: none;
 }
 a.button {
   text-decoration: none;
   text-align: center;
 }
 
+/* Fields: pills of 40 px on the raised fill. */
 input,
 select {
   font-family: var(--font-body);
   min-height: 40px;
-  padding: 0.5rem 0.75rem;
-  background: var(--surface);
+  padding: 0.5rem 0.875rem;
+  background: var(--raised);
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   color: var(--text);
   font-size: max(16px, 1rem); /* iOS zooms on focus below 16px and the layout never recovers */
   width: 100%;
+  transition:
+    border-color var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+@media (hover: hover) {
+  input:hover,
+  select:hover {
+    border-color: var(--text-muted);
+  }
+}
+/* The browser's arrow stands in the round corner of the pill: the recipe's own arrow, 14 px from the edge. */
+select {
+  appearance: none;
+  padding-right: 34px;
+  text-overflow: ellipsis;
+  background:
+    linear-gradient(45deg, #0000 calc(50% - 0.8px), var(--text-muted) calc(50% - 0.8px) calc(50% + 0.8px), #0000 calc(50% + 0.8px))
+      right 19px top 50% / 5px 5px no-repeat,
+    linear-gradient(-45deg, #0000 calc(50% - 0.8px), var(--text-muted) calc(50% - 0.8px) calc(50% + 0.8px), #0000 calc(50% + 0.8px))
+      right 14px top 50% / 5px 5px no-repeat,
+    var(--raised);
+}
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+    background-image: none;
+  }
+}
+/* Focus is one line of 2 px: the edge and 1 px inside it. The transparent outline shows in a Windows contrast theme. */
+:is(input:not([type='radio'], [type='checkbox']), select):focus-visible {
+  border-color: var(--signal-ring);
+  outline: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px var(--signal-ring);
 }
 
 label {
@@ -326,7 +401,7 @@ label {
   place-items: center;
   width: 1.7em;
   height: 1.7em;
-  border-radius: 6px;
+  border-radius: var(--radius-nested-min);
   background: var(--player-colour, var(--edge));
   color: var(--ink);
   font: 700 0.8em/1 var(--font-display);
@@ -344,7 +419,7 @@ label {
   padding: 0.3rem 0.75rem 0.3rem 0.35rem;
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-overlay); /* a pill on one line; a long name may wrap */
   animation: rise-in var(--duration-base) var(--ease-enter) backwards;
 }
 .roster li:nth-child(2) {
@@ -380,7 +455,7 @@ label {
   padding: var(--space-12) var(--space-16);
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-overlay); /* a list row */
   margin-bottom: var(--space-8);
   font-size: 1.1rem;
   font-weight: 600;
@@ -535,7 +610,7 @@ label {
   margin: 0;
   font: var(--type-display-s);
   font-size: clamp(2.25rem, 5vw, 3.5rem);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-display-s);
 }
 .room-code-card {
   display: flex;
@@ -567,7 +642,7 @@ label {
   flex: none;
   width: min(15rem, max(34dvh, 11rem)); /* a short screen still shows Start game */
   aspect-ratio: 1;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-overlay); /* a larger corner cuts into the code's corner squares when it is small */
 }
 .invite-steps {
   flex: 1 1 14rem;
@@ -622,7 +697,7 @@ label {
 }
 .seat .swatch {
   font-size: 1.4rem;
-  border-radius: 8px;
+  border-radius: 12px; /* the seat's corner less the gap */
 }
 .seat-text {
   flex: 1;
@@ -655,6 +730,16 @@ label {
   color: var(--text-muted);
   background: transparent;
   border-color: transparent;
+}
+/* A ghost button keeps no edge under the pointer; its muted icon takes the text colour. */
+@media (hover: hover) {
+  button.error-close:hover:not(:disabled),
+  .seat button.remove-player:hover:not(:disabled) {
+    border-color: transparent;
+  }
+  .seat button.remove-player:hover:not(:disabled) {
+    color: var(--text);
+  }
 }
 .host .theme-line {
   margin: 0;
@@ -820,7 +905,7 @@ label {
   font: var(--type-display-s);
   font-size: clamp(2.5rem, 6vw, 4.5rem); /* the largest text of the evening */
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-display-s);
 }
 /* A name of 24 letters on one line: on two, Play next song falls below a 1280 x 720 screen. */
 .answer-name[data-long] {
@@ -854,7 +939,7 @@ label {
   line-height: 1.4;
   background: var(--surface);
   border: 1px solid var(--player-colour, var(--edge));
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-overlay);
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
 }
 .guess-groups p {
@@ -886,7 +971,7 @@ label {
   height: 0.6rem;
   appearance: none;
   overflow: hidden;
-  background: var(--edge);
+  background: var(--skeleton);
   border: 0;
   border-radius: var(--radius-pill);
 }
@@ -894,11 +979,11 @@ label {
   background: transparent;
 }
 .song-progress progress::-webkit-progress-value {
-  background: var(--signal-ui);
+  background: linear-gradient(90deg, var(--energy-deep), var(--energy-core), var(--energy-luminous));
   border-radius: var(--radius-pill);
 }
 .song-progress progress::-moz-progress-bar {
-  background: var(--signal-ui);
+  background: linear-gradient(90deg, var(--energy-deep), var(--energy-core), var(--energy-luminous));
   border-radius: var(--radius-pill);
 }
 .votes {
@@ -950,7 +1035,7 @@ label {
 }
 .score-tiles .swatch {
   font-size: 1.6rem;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 .tile-name {
   display: -webkit-box;
@@ -977,7 +1062,7 @@ label {
   margin: 0;
   font: var(--type-display-s);
   font-size: clamp(2.25rem, 5vw, 4rem);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-display-s);
 }
 .host-question .accent {
   color: var(--signal-text);
@@ -985,12 +1070,12 @@ label {
 .host h2 {
   font: var(--type-heading-1);
   font-size: clamp(1.5rem, 4vw, 2.25rem);
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-heading-1);
 }
 .host h1:not(.brand-title) {
   font: var(--type-display-s);
   font-size: clamp(2.25rem, 8vw, 3.5rem);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-display-s);
 }
 
 /* --- Create room --- */
@@ -1019,14 +1104,37 @@ label {
   margin: 0;
   cursor: pointer;
 }
-.host-create input {
+/* Radio and check box: 18 px, the energy fill when on. */
+.host-create :is(input[type='radio'], input[type='checkbox']) {
+  appearance: none;
   flex: none;
   padding: 0;
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.125rem;
+  height: 1.125rem;
   min-height: 0;
   margin: 0;
-  accent-color: var(--signal-ui);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.host-create input[type='checkbox'] {
+  border-radius: 5px;
+}
+.host-create input[type='radio']:checked {
+  border-color: transparent;
+  background:
+    radial-gradient(circle, var(--on-signal) 0 0.2rem, transparent calc(0.2rem + 1px)) border-box,
+    var(--energy-fill) border-box;
+}
+.host-create input[type='checkbox']:checked {
+  border-color: transparent;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2315171C' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 80% no-repeat border-box,
+    var(--energy-fill) border-box;
+}
+@media (forced-colors: active) {
+  .host-create :is(input[type='radio'], input[type='checkbox']) {
+    appearance: auto;
+  }
 }
 .mode-cards {
   display: grid;
@@ -1046,6 +1154,7 @@ label {
 @media (hover: hover) {
   .choice:hover {
     background: var(--state-hover);
+    border-color: var(--text-muted);
   }
 }
 .choice:has(:checked) {
@@ -1074,7 +1183,8 @@ label {
   align-items: center;
   justify-content: center;
   gap: var(--space-8);
-  min-height: 3rem;
+  min-height: 2.5rem;
+  border-radius: var(--radius-pill); /* one line: a chip */
 }
 .answer-times {
   display: grid;
@@ -1123,19 +1233,19 @@ label {
   width: 6rem;
   height: 6rem;
   font-size: 3rem;
-  border-radius: 1.25rem;
+  border-radius: var(--radius-card);
 }
 .winner-block[data-many] .swatch {
   width: 3.5rem;
   height: 3.5rem;
   font-size: 1.75rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-overlay);
 }
 .winner-name {
   margin: var(--space-12) 0 0;
   font: var(--type-display-s);
   font-size: clamp(2rem, 4vw, 3rem);
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-display-s);
 }
 .winner-block[data-many] .winner-name {
   font-size: 1.5rem;
@@ -1260,7 +1370,7 @@ label {
 /* A 1280 x 720 screen: the answer with 8 long names, 5 guess groups and a two-line title still shows Play next song. */
 @media (height < 48rem) {
   .host {
-    padding-top: max(var(--space-16), env(safe-area-inset-top));
+    padding-top: max(var(--space-8), env(safe-area-inset-top));
   }
   .stage-info h2 {
     margin-top: var(--space-8);
@@ -1275,7 +1385,7 @@ label {
     bottom: calc(var(--space-8) + 0.2rem);
   }
   .host + .app-footer {
-    margin-bottom: var(--space-4);
+    margin-top: var(--space-4); /* not below it: there the credit would stand on the bright line of the window light */
   }
 }
 
@@ -1283,7 +1393,7 @@ label {
 .confirm {
   margin: auto; /* the Tailwind reset removes the dialog's own centring */
   width: min(24rem, 100% - 2 * var(--space-16));
-  padding: var(--space-24);
+  padding: 20px;
   text-align: center;
   color: var(--text);
   background: var(--surface);
@@ -1364,16 +1474,25 @@ label {
 }
 /* A taken colour keeps its edge, so the grid still reads as the same 8 colours. */
 .swatch-button:disabled {
-  color: var(--text-muted);
-  background: var(--surface);
+  color: var(--text-subtle);
+  background: var(--raised);
   border: 1px dashed var(--player-colour);
   font: 600 0.875rem/1 var(--font-body);
 }
 @media (hover: hover) {
   button.swatch-button:hover:not(:disabled) {
     background: var(--player-colour);
+    border-color: transparent;
     filter: brightness(1.1);
   }
+  button.swatch-button.selected:hover:not(:disabled) {
+    border-color: var(--text);
+  }
+}
+/* A pressed colour keeps its colour and sinks in: the neutral pressed fill would hide the ink number. */
+button.swatch-button:active:not(:disabled) {
+  background: var(--player-colour);
+  box-shadow: var(--energy-pressed-shadow);
 }
 
 .player-lobby,
@@ -1391,7 +1510,7 @@ label {
 .you-line {
   margin: 0;
   font: var(--type-heading-2);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-heading-2);
 }
 .player-lobby h2 {
   margin: var(--space-12) 0 0;
@@ -1410,7 +1529,7 @@ label {
 .theme-line strong {
   display: block;
   font: var(--type-heading-2);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-heading-2);
   color: var(--text);
 }
 .all-set,
@@ -1429,7 +1548,7 @@ label {
 }
 .leader-button {
   width: 100%;
-  min-height: 3rem;
+  min-height: 3.375rem; /* the same height before and after it turns primary */
 }
 :is(.player-playing, .player-reveal) .leader-button {
   margin-top: var(--space-16);
@@ -1465,7 +1584,7 @@ label {
 .now-playing .album-art {
   flex: none;
   width: 56px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-nested-min);
 }
 .now-playing > div {
   min-width: 0;
@@ -1516,7 +1635,7 @@ label {
   padding: var(--space-8) var(--space-12);
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-overlay); /* a list row of two lines */
 }
 .player .song {
   flex: 1;
@@ -1545,6 +1664,7 @@ label {
   color: var(--ok-text);
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   cursor: default;
   transform: none;
 }
@@ -1563,13 +1683,28 @@ label {
   flex: none;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-nested-min);
+}
+/* The search field carries the Rim Light while the search runs; an input cannot draw the ring itself. */
+.search-field {
+  display: grid;
+  border-radius: var(--radius-pill);
+}
+.search-field.vdw-working input {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+/* The Rim Light takes the edge, so the focus line stands outside it, as on a button. */
+.search-field.vdw-working input:focus-visible {
+  outline-color: var(--signal-ring);
+  outline-offset: 2px;
 }
 
 .player .prompt {
   margin: var(--space-16) 0 0;
   font: var(--type-heading-1);
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-heading-1);
 }
 .player .guess-grid {
   display: grid;
@@ -1582,7 +1717,7 @@ label {
   min-height: 56px;
   padding: 0 var(--space-12);
   text-align: left;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-overlay); /* a name can take two lines: no pill */
 }
 .player .guess-grid[data-many] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1629,18 +1764,20 @@ button.guess[aria-disabled='true']:not(.selected):is(:hover, :active) {
   color: var(--text-subtle);
   background: var(--raised);
   border-color: var(--edge);
+  box-shadow: none;
 }
 .guess[aria-disabled='true'] {
   cursor: default;
 }
 .guess[aria-disabled='true']:active {
+  box-shadow: none;
   transform: none;
 }
 .guess .swatch {
   width: 2rem;
   height: 2rem;
   font-size: 1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-nested-min);
 }
 .guess.selected,
 button.guess.selected:is(:hover, :active) {
@@ -1655,7 +1792,7 @@ button.guess.selected:is(:hover, :active) {
 .your-turn {
   margin: var(--space-16) 0 var(--space-8);
   font: var(--type-heading-2);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-heading-2);
   color: var(--signal-text);
 }
 
@@ -1682,7 +1819,7 @@ button.guess.selected:is(:hover, :active) {
 .your-place {
   margin: var(--space-16) 0 0;
   font: var(--type-heading-1);
-  letter-spacing: -0.015em;
+  letter-spacing: var(--tracking-heading-1);
   text-align: center;
 }
 .player .reveal-card[data-result='yes'] {
@@ -1699,7 +1836,7 @@ button.guess.selected:is(:hover, :active) {
 .you-scored {
   margin: 0;
   font: var(--type-heading-2);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-heading-2);
 }
 .you-scored.yes {
   color: var(--ok-text);
@@ -1725,13 +1862,14 @@ button.guess.selected:is(:hover, :active) {
   color: var(--text); /* it can stand in the glow at the bottom edge, where muted text falls under 4.5:1 */
   font-size: 0.9375rem; /* 15 px: the credit stays above the 14 px body floor */
 }
+/* The credit link of the guide: the text colour, underlined under the pointer. */
 .app-footer a {
   color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
-.app-footer a:hover {
-  color: var(--signal-text);
+.app-footer a:is(:hover, :active) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* Loading placeholders (ui.tsx SkeletonRows): invisible for the first 300 ms, then fade in, so a fast answer shows none. */
@@ -1743,8 +1881,8 @@ button.guess.selected:is(:hover, :active) {
 }
 .skeleton-row {
   height: 2.5rem;
-  border-radius: var(--radius-control);
-  background: var(--raised);
+  border-radius: var(--radius-overlay); /* the shape of the row that is coming */
+  background: var(--skeleton);
   animation: rise-in var(--duration-base) var(--ease-enter) 300ms backwards;
 }
 

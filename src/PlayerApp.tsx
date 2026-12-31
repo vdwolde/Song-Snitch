@@ -289,7 +289,7 @@ export function PlayerApp() {
     // The player's own pick, or the first free colour: also when somebody else joins with that pick first.
     const colour = joinColour && !taken.includes(joinColour) ? joinColour : (PLAYER_COLOURS.find((c) => !taken.includes(c)) ?? PLAYER_COLOURS[0]);
     return (
-      <main className="player join">
+      <main className="player join" data-glow={joining ? 'working' : 'ready'}>
         <Brand />
         <form
           onSubmit={(e) => {
@@ -345,7 +345,7 @@ export function PlayerApp() {
               {joinColour && joinColour !== colour ? `${colourName(joinColour)} is taken. You have ${colourName(colour)} now.` : colourName(colour)}
             </p>
           </fieldset>
-          <button className="primary" type="submit" disabled={joining}>
+          <button className={joining ? 'primary vdw-working' : 'primary'} type="submit" disabled={joining}>
             Join
           </button>
         </form>
@@ -357,7 +357,7 @@ export function PlayerApp() {
 
   if (!state) {
     return (
-      <main className="player status-line pulsing">
+      <main className="player status-line pulsing" data-glow={stalled ? 'ready' : 'working'}>
         Connecting
         {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
         {stalled && <ErrorBanner>Lost the connection — check you&apos;re still on the host&apos;s WiFi.</ErrorBanner>}
@@ -382,8 +382,16 @@ export function PlayerApp() {
   const isLeader = state.leaderId === state.you.id;
   const lobby = lobbyStatus(state);
 
+  // The light of the window (styles.css): Working while this phone searches or imports and while the answer is
+  // held back, Ready when the game waits for this player, else Rest. Waiting for others is not work.
+  const busy = state.phase === 'lobby' ? searching || autoImporting : state.phase === 'reveal' && !revealed;
+  const yourMove =
+    (state.phase === 'lobby' && (!songsComplete || (isLeader && lobby.ready))) ||
+    (state.phase === 'playing' && !!state.round && !state.round.isYours && !yourGuessId) ||
+    (state.phase === 'reveal' && isLeader);
+
   return (
-    <main className="player" data-colour={state.you.colour}>
+    <main className="player" data-colour={state.you.colour} data-glow={busy ? 'working' : yourMove ? 'ready' : 'rest'}>
       <Announcer text={phoneAnnouncement(state, { reveal, revealed, songsComplete, resultText, standingsShown })} />
       {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
 
@@ -453,14 +461,16 @@ export function PlayerApp() {
 
           {(state.mode === 'manual' ? !songsComplete : needsManualFallback) && (
             <div className="search">
-              <input
-                placeholder="Search a song"
-                aria-label="Search a song"
-                autoCorrect="off"
-                spellCheck={false}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+              <div className={searching ? 'search-field vdw-working' : 'search-field'}>
+                <input
+                  placeholder="Search a song"
+                  aria-label="Search a song"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
               {searching && <SkeletonRows count={3} />}
               {!searching && search?.tracks === null && (
                 <ErrorBanner>

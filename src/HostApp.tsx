@@ -422,11 +422,16 @@ export function HostApp() {
     </>
   );
 
-  if (!status) return <main className="host status-line pulsing">Loading</main>;
+  if (!status)
+    return (
+      <main className="host status-line pulsing" data-glow="working">
+        Loading
+      </main>
+    );
 
   if (!status.authed && !status.configured) {
     return (
-      <main className="host host-auth">
+      <main className="host host-auth" data-glow="ready">
         <Brand />
         <SetupCard redirectUri={status.redirectUri} />
         {errorBanner}
@@ -436,7 +441,7 @@ export function HostApp() {
 
   if (!status.authed) {
     return (
-      <main className="host host-auth">
+      <main className="host host-auth" data-glow="ready">
         <Brand />
         <p>Connect the host&apos;s Spotify Premium account to start a game.</p>
         <a className="button primary" href="/auth/login">
@@ -449,7 +454,7 @@ export function HostApp() {
 
   if (!state) {
     return (
-      <main className="host status-line pulsing">
+      <main className="host status-line pulsing" data-glow={stalled ? 'ready' : 'working'}>
         Connecting
         {errorBanner}
         {stalled && <ErrorBanner>Can&apos;t reach the game server — is it still running?</ErrorBanner>}
@@ -463,8 +468,16 @@ export function HostApp() {
   const answer = state.phase === 'reveal' ? reveal : null;
   const submitter = state.players.find((p) => p.id === answer?.submitterId);
 
+  // The light of the window (styles.css): Working while a room is made and while a song or its answer runs,
+  // Rest while the lobby waits for players, Ready when a button waits for the host.
+  const glow = !state.code
+    ? creating ? 'working' : 'ready'
+    : state.phase === 'lobby'
+      ? lobby?.ready ? 'ready' : 'rest'
+      : (state.phase === 'playing' && !songFailed) || (state.phase === 'reveal' && !revealed) ? 'working' : 'ready';
+
   return (
-    <main className="host">
+    <main className="host" data-glow={glow}>
       <Announcer text={hostAnnouncement(state, reveal, revealed, standingsShown)} />
       {errorBanner}
 
@@ -513,7 +526,7 @@ export function HostApp() {
               <input type="checkbox" checked={autoNext} onChange={(e) => setAutoNext(e.target.checked)} />
               Play the next song automatically after {AUTO_NEXT_MS / 1000} seconds
             </label>
-            <button className="primary" disabled={creating}>
+            <button className={creating ? 'primary vdw-working' : 'primary'} disabled={creating}>
               Create room
             </button>
           </form>

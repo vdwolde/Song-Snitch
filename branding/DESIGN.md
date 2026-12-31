@@ -7,35 +7,31 @@ templates, styling, or front-end behavior. Front-end *code* conventions live in
 ## Design language
 
 Read: a party game shown on a shared screen and played on phones, so big display type and vivid
-player colours on graphite, lit from the bottom edge.
+player colours on graphite, with light along the lower edge of the window that shows what the app is doing.
 
 | Part | Value |
 | --- | --- |
-| Style | vdWolde Brand Guide v1.3: graphite surfaces, one signal colour, a soft backlight rising from the bottom edge, 1 px hairlines and no drop shadows. Dark Mode default, Light Mode follows the system (no toggle) |
+| Style | vdWolde Brand Guide v1.7, Energy style: graphite surfaces, one signal colour, light by state on the window's lower edge, 1 px hairlines and no drop shadows. Dark Mode default, Light Mode follows the system (no toggle) |
 | Type pairing | Sora (names, numbers, display) + DM Sans (everything else) + system monospace for code |
-| Colour strategy | Graphite neutrals + one signal colour: Amber `#F5A524` at glow High (1.7). The eight player colours are the guide's vivid set, the only other saturated colours |
+| Colour strategy | Graphite neutrals + one signal colour: Amber `#F5A524`. The eight player colours are the guide's vivid set, the only other saturated colours |
 | Layout archetype | Two screens: `.host` (read across a room) and `.player` (a phone column). The host uses the width of a TV: two columns in the lobby and the final scores, the cover beside the headline during a song. Below 56rem it is one column |
 | Motion tier | Subtle: 120 / 200 / 300 ms, `cubic-bezier(0.2, 0.8, 0.2, 1)`, reduced motion = 120 ms fade |
 
 Status: applied (2026-11-07).
 
-Source of truth: the Development Base's `branding/vdwolde/brand.json` (Brand Guide v1.3). This file records what the
-app does with it and never restates a value the guide owns. Amber carries glow High because the host screen
-is large display type and the player colours are vivid; the guide's own screen
-(`branding/vdwolde/screens/song-snitch-*.png`) is the reference.
+Source of truth: the Development Base's `branding/vdwolde/brand.json` (Brand Guide v1.7). This file records what the
+app does with it and never restates a value the guide owns.
 
 ## Brand
 
 Values live in `src/brand/tokens.css` (copied from the guide, never edited) and the recipe in
-`src/brand/vdwolde.css` (copied from the Base's `design/references/styles/vdwolde/web/`, with one change: its
-`:focus-visible` border-radius is dropped so pills and tiles keep their own shape). `index.html` sets
-`<html data-signal="amber">` and puts `vdw-backlight vdw-glow-high` on `<body>`, the single backlight, on the
-root surface only. `src/styles.css` holds only the app's layout, the player-colour aliases and the shadcn
-bridge. Never hardcode a hex value in a `.tsx` file; use a token (`var(--signal-ui)`, `var(--player-colour)`).
+`src/brand/vdwolde.css` (copied from the Base's `design/references/styles/vdwolde/web/`, unchanged). `index.html`
+sets `<html data-signal="amber">` and `<body class="vdw-lit-page">`. `src/styles.css` holds only the app's layout and
+controls, the player-colour aliases and the shadcn bridge. Never hardcode a hex value in a `.tsx` file; use a token (`var(--signal-ui)`, `var(--player-colour)`).
 
 **shadcn/ui:** `components/ui/*` (via `npx shadcn add <component>`, on Base UI, never Radix) is available for
 new UI work. `src/styles.css`'s "shadcn bridge" maps shadcn's semantic tokens onto the brand tokens
-(`--primary` is the signal fill, `--accent-surface` is `--raised`), and `src/shadcn.css` binds
+(`--primary` is the signal fill, `--accent-surface` is `--state-hover`), and `src/shadcn.css` binds
 `--font-sans` / `--font-heading` to DM Sans / Sora. `@custom-variant dark` follows the system dark scheme.
 
 ### Colors
@@ -44,12 +40,34 @@ new UI work. `src/styles.css`'s "shadcn bridge" maps shadcn's semantic tokens on
 | --- | --- |
 | `--ground`, `--surface`, `--raised`, `--edge`, `--control-edge` | Page, cards and rows, disabled and raised surface, hairlines, control borders (swap with the system scheme) |
 | `--text`, `--text-muted` | Primary and secondary text |
-| `--signal-ui` | The one primary button per view, the winner's border, the "it was your song" card, selected text (with `--ink`) |
+| `--energy-fill` | The one primary button per view, and a chosen radio or checkbox. Always with the ink label |
+| `--signal-ui` | The pressed primary button, the winner's border, the "it was your song" card, selected text (with `--ink`) |
 | `--signal-text` | Coloured text and icons: amber light shade in Dark Mode, `#956416` in Light Mode (never the vivid amber) |
 | `--state-hover`, `--state-pressed` | A button under the pointer, and while it is pressed |
-| `--signal-ring` | The 2 px focus ring and the text caret: vivid in Dark Mode, the deep shade in Light Mode |
+| `--signal-ring` | The 2 px focus line and the text caret: the light shade in Dark Mode, the deep shade in Light Mode |
 | `--ok` / `--ok-text`, `--danger` / `--danger-text` | Right-guess card, error banner. Always with an icon and words. Red is for errors only |
-| `--ink` | Dark label (`#0F1115`) on any vivid fill, signal or player colour, in both modes |
+| `--ink` | The guide's ink label (`--on-signal`) on any vivid fill, signal or player colour, in both modes |
+
+### Light
+
+One lit surface per view: the window (`body.vdw-lit-page::before`), never a card. Each screen names its state on
+`<main data-glow>`, and `src/styles.css` reads it. Waiting for people is not work.
+
+| Screen | Working | Ready | Rest |
+| --- | --- | --- | --- |
+| Host: sign in, setup, create | loading, connecting, `creating` | sign in, setup, create, a stalled connection | |
+| Host: lobby | | the game can start | it cannot start yet |
+| Host: game | a song plays, the wait for the answer | a song that did not play, the answer, final scores | |
+| Phone: join | connecting, `joining` | the join form, a stalled connection | |
+| Phone: lobby | a search runs, top tracks are imported | songs still to add, the leader can start | everything else |
+| Phone: game | the wait for the answer | you can still vote; the leader, after the answer | you voted or it is your song; the others, after the answer; final scores |
+| GitHub Pages | | the callback with a button | every other page |
+
+Rim Light (`vdw-working`, the recipe's turning ring) marks only the control that started real work, one at a time:
+`Create room` while the room is made, `Join` while joining, the search field while a search runs.
+
+On a TV (1536 x 832 CSS px and up) the host's light is drawn twice as large, so the state reads from 3 m. The guide
+gives no values for a window of that height.
 
 ### The 8 player colours
 
@@ -75,7 +93,7 @@ Self-hosted from `src/brand/fonts/` (woff2, Vite hashes them into `dist/assets/`
 header); no CDN. `html` runs at 16 px (the guide's body-large size, never below 14 px); the `.host` screen sets 18.4
 px. Past 1280 x 720 the host screen's root grows with the window (24 px at 1080p), so a TV stays readable; type-role
 tokens in px do not grow, so the host sizes its headings in rem. Large display type is Sora 700: `.host-question`
-has negative tracking, `.room-code` is spaced out (0.1em) so it can be read aloud. Sora's glyph coverage is Latin
+takes the guide's display tracking, `.room-code` is spaced out (0.1em) so it can be read aloud. Sora's glyph coverage is Latin
 and Latin Extended: Spotify text in other scripts falls back to the system font, which is acceptable because it only
 appears in list rows and track headings.
 
@@ -99,9 +117,9 @@ you're still on the host's WiFi").
 
 ### Accessibility floor
 
-4.5:1 text and 3:1 rings and strokes by construction (tokens from the guide); `:focus-visible` is a 2 px
-signal ring with a gap (`--signal-ring`: the deep shade in Light Mode), on every interactive element, because the host laptop is as likely to be driven by
-keyboard as touch. Targets are 40 px (48 px for the primary action, 56 px for colour and guess buttons), with
+4.5:1 text and 3:1 rings and strokes by construction (tokens from the guide); `:focus-visible` is one 2 px
+line in `--signal-ring` on every interactive element (with a gap; on a field it is the edge and 1 px inside), because
+the host laptop is as likely to be driven by keyboard as touch. Targets are 40 px (54 px for the primary action, 56 px for colour and guess buttons), with
 `touch-action: manipulation`; the Add and Remove buttons in song lists and the lobby's Remove button are 32 px
 with a mouse and 44 px on touch, and the error banner's close button grows to 44 px on touch. Body text 16 px, and inputs never below it
 (iOS zooms on focus). Status never by colour alone. Fonts are `font-display: swap` with system-ui fallbacks.
@@ -130,17 +148,24 @@ behaviour (awake, full screen, remote keys) is `src/tv-mode.tsx`.
 
 ## Layout & spacing
 
-Spacing and radii come from the guide (`--space-*`, `--radius-control` 8, `--radius-card` 14, `--radius-pill`).
+Spacing and radii come from the guide's tokens: one-line controls are pills, cards and dialogs take `--radius-card`,
+rows, banners and the QR tile `--radius-overlay`, and a tile inside one of these `--radius-nested-min` or the outer
+radius minus the gap.
 `.host` is centred, 62.5rem wide (1000 px at 16 px), and 78rem on the lobby, song and final screens; big moments use `clamp()` so they scale down on a narrow
 laptop. Below 48rem of height (a 1280 x 720 screen) the host's paddings shrink, so the main button of every phase
 stays on the screen, also with 8 names of 24 letters and a two-line title. `.player` is a 480 px column with `env(safe-area-inset-bottom)` padding. Elevation is by lightness and a 1
-px edge, never a drop shadow. The backlight is on the root surface only (never on a card, never animated).
+px edge, never a drop shadow.
+
+A button is neutral with a control edge. Hover takes the neutral hover fill, a press sinks and shrinks to 0.97, and a
+disabled button is neutral without opacity or light. The primary button is the energy fill. A select draws the recipe's
+arrow, because the browser's arrow stands in the pill's corner. The song progress bar takes the energy gradient.
 
 ## Motion
 
 One global `prefers-reduced-motion` rule, from `src/brand/vdwolde.css` (animation off, transitions reduced to a 120
 ms opacity fade); do not add per-rule checks, except for view transitions, which that rule does not reach. Durations
-are the guide's tokens. Entrances and presses move, plus the small pulsing dot on `.status-line.pulsing` for
+are the guide's tokens. The window's light fades between states, and the Rim Light turns (it stands still with
+reduced motion). Entrances and presses move, plus the small pulsing dot on `.status-line.pulsing` for
 genuine waits. The host screen is a show, so three things more move there: the progress bar of the song, the light
 that runs past the player tiles while the room waits for the answer, and the steps of the final scores. The recipe
 shortens an animation but keeps its delay, so everything with a delay is switched off for reduced motion in
@@ -148,7 +173,7 @@ shortens an animation but keeps its delay, so everything with a delay is switche
 
 | Where | What | Why |
 | --- | --- | --- |
-| `button`, `a.button` | 120 ms background fade, 1 px press | Quiet feedback; no lift or shadow |
+| `button`, `a.button` | 120 ms fade, a press to scale 0.97 | Quiet feedback; no lift |
 | `.roster li` | Staggered rise-in on mount (0 to 280 ms delays, 200 ms) | Replays only when the list remounts (a new phase) |
 | `.leaderboard li`, `.finale` | Rows from the last place up, 400 ms per step (`--step`), the winner last, then the awards | The evening builds up to the winner, on the TV and the phones at the same time |
 | `.score-tiles[data-suspense] li` | A light runs past every tile in turn | Holds the room for the 1.5 s before the answer; it treats all players alike |
@@ -179,7 +204,7 @@ shortens an animation but keeps its delay, so everything with a delay is switche
 - A pressed vote or "Added" button is `aria-disabled`, not `disabled`, so the keyboard focus stays where it was. A new
   phase moves the focus to its heading, which shows no ring because nothing can be pressed there.
 - A time limit shows as whole seconds with a clock icon, on both screens. It never blinks and gives no points for speed.
-- One primary button (`.primary`, signal fill) per view; every other button is secondary.
+- One primary button (`.primary`, energy fill) per view; every other button is secondary.
 - The host screen works with one key or a presentation remote (Enter, Space, right arrow, Page Down). The key does
   what the main button does, and nothing while a control has the focus, a dialog is open, or the phase changed less
   than 0.8 s ago. On the final scores it does nothing: Play again clears them.
@@ -190,13 +215,17 @@ shortens an animation but keeps its delay, so everything with a delay is switche
 ## Extending this system
 
 Add a screen inside `HostApp.tsx` or `PlayerApp.tsx`; reuse the shared pieces in `src/ui.tsx`; take colours from
-`src/brand/tokens.css` through `src/styles.css`; mark the one primary action with `className="primary"`. A new
+`src/brand/tokens.css` through `src/styles.css`; mark the one primary action with `className="primary"` and name the
+screen's state on its `<main data-glow>`. A new
 player colour needs a name in `shared/types.ts`, a `--c-*` alias and a `[data-colour]` rule (the test checks the
 rule), and the player cap follows automatically. Run `npm run typecheck && npm test && npm run build`, then look at
 both modes (`prefers-color-scheme`) on the host and phone widths.
 
 ## Changelog
 
+- 2026-12-31 Brand Guide v1.7: the light on the lower edge of the window shows the state (rest, ready, working), one Rim
+  Light on the button or field that works, the energy fill on the main button, pills and 24 px cards. The host draws the
+  light twice as large from 1536 x 832, because a TV is seen from 3 m.
 - 2026-12-25 polish: the main button is on the screen at 1280 x 720 in every phase, award titles keep their line
   beside long names, whole names on the vote buttons of a 375 px phone, larger voter tiles, the glow reaches the end
   of a long page, votes and song progress show in forced colours.
