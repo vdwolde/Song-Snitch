@@ -229,10 +229,10 @@ both modes (`prefers-color-scheme`) on the host and phone widths.
 - 2026-12-25 polish: the main button is on the screen at 1280 x 720 in every phase, award titles keep their line
   beside long names, whole names on the vote buttons of a 375 px phone, larger voter tiles, the glow reaches the end
   of a long page, votes and song progress show in forced colours.
-- 2026-12-25 the host screen becomes a TV show: a two-column lobby with steps and 8 seats, one stage for the song and
+- 2026-12-25 (Brand Guide v1.3) the host screen becomes a TV show: a two-column lobby with steps and 8 seats, one stage for the song and
   the answer, a shared moment of suspense, final scores that build up to the winner, awards. Reverses "two
   single-column screens" and the bordered answer card (owner, SS-U05, SS-U12, SS-U13, SS-U14, SS-F09). Button
-  states take the fixed values of Brand Guide v1.3.
+  states take the fixed values of the guide.
 - 2026-12-25 the phone: a task and an optional theme in the lobby, taken colours, a low song row, "Answer locked", who
   picked whom, a countdown, and buttons for the game leader. The lobby headings are "Your songs" and "Players", which
   reverses "Songs added" (owner, SS-U08).
