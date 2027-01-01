@@ -360,8 +360,8 @@ select {
     box-shadow var(--duration-fast);
 }
 @media (hover: hover) {
-  input:hover,
-  select:hover {
+  /* Not where the field cannot change or already says more: focus, an error. :where keeps the weight of the rule. */
+  :is(input, select):hover:where(:not(:focus-visible, :disabled, [readonly], [aria-invalid='true'])) {
     border-color: var(--text-muted);
     background-color: var(--field-hover);
   }
