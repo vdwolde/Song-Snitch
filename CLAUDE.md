@@ -46,35 +46,9 @@ front-end notice is the attribution footer in `src/main.tsx`.
 
 ## Coding principles
 
-Apply to every task. These bias toward caution; use judgment on trivial changes.
-
-1. **Think before coding.** State assumptions; if uncertain, ask. Surface tradeoffs and
-   simpler alternatives instead of silently picking one.
-2. **Simplicity first.** Write the minimum code that solves the problem. No speculative
-   features, no abstraction for a single caller, no error handling for impossible cases.
-   If 200 lines could be 50, rewrite it. Stop at the first rung that holds: **1.** Does
-   this need to exist at all? (YAGNI) — **2.** Does it already exist in this codebase?
-   Reuse it. — **3.** Does the stdlib do it? — **4.** Does a native platform feature
-   cover it? — **5.** Does an already-installed dependency solve it? — **6.** Can it be
-   one line? — **7.** Only then: the minimum code that works. The ladder runs *after* you
-   understand the problem, never instead of it.
-3. **Surgical changes.** Touch only what the task requires. Don't refactor, reformat, or
-   "improve" adjacent code. Match existing style. Remove only the orphans *your* change
-   created. A bug report names a symptom: before editing, grep every caller of the
-   function you're about to touch and fix it once where they all route through — a
-   smaller diff than a guard in every caller.
-4. **Goal-driven execution.** Turn tasks into verifiable goals ("write a failing test
-   that reproduces the bug, then make it pass"). For multi-step work, state a plan where
-   each step names its verification check. For anything multi-file or handed to a
-   subagent, shape the plan as a brief — objective, scope lock, acceptance criteria, stop
-   conditions — the `/prompt` skill produces this shape on request.
-
-Every changed line should trace directly to the request. For worked anti-pattern → fix
-examples, see [.claude/STACK.md § Coding principles in practice](.claude/STACK.md#coding-principles-in-practice).
-
-You are applying these well when diffs contain fewer unnecessary changes, work needs
-fewer rewrites for overcomplication, and clarifying questions come *before* implementation
-rather than after mistakes.
+`Development Base\CLAUDE.md` § Coding principles holds for every task here; it loads by itself. In a session without the
+base (a cloud session, another clone), read `.claude/toolkit/portable-rules.md` § Coding principles first.
+Worked examples: [.claude/STACK.md § Coding principles in practice](.claude/STACK.md#coding-principles-in-practice).
 
 ## Documentation index
 
