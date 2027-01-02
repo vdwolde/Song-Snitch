@@ -44,7 +44,7 @@ interface Player {
 interface Round {
   track: TrackInfo;
   submitterId: string; // the secret — lives here and in Reveal, nowhere else
-  seq: number; // monotonic; guards a stale timer/play-callback from a superseded round
+  seq: number; // monotonic; guards a stale timer of a superseded round
   attempt: number; // counts the play calls of this round; only the answer to the newest one counts
   startedAt: number; // 0 until Spotify confirms play; else Date.now()
   votes: Map<string, string>; // voterId -> guessedPlayerId
@@ -104,9 +104,7 @@ export function getRoom(): Room | null {
 }
 
 export function isValidPlayerToken(token: string): boolean {
-  if (!room) return false;
-  for (const p of room.players.values()) if (p.token === token) return true;
-  return false;
+  return players().some((p) => p.token === token);
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; code: ErrorCode; message: string };
@@ -117,6 +115,12 @@ function err<T>(code: ErrorCode, message: string): Result<T> {
   return { ok: false, code, message };
 }
 
+// The end of an accepted change: every screen hears of it.
+function changed(): Result<void> {
+  notifyState?.();
+  return ok(undefined);
+}
+
 function shuffle<T>(arr: T[]): void {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -125,14 +129,22 @@ function shuffle<T>(arr: T[]): void {
 }
 
 function randomRoomCode(): string {
-  let code = '';
-  for (let i = 0; i < 4; i++) code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
-  return code;
+  return Array.from({ length: 4 }, () => ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)]).join('');
 }
 
 // The round in play or in reveal; undefined in the lobby (roundIndex -1) or with no room.
 function currentRound(): Round | undefined {
   return room ? room.rounds[room.roundIndex] : undefined;
+}
+
+// The round that still takes votes and can still end.
+function playingRound(): Round | undefined {
+  return room?.phase === 'playing' ? currentRound() : undefined;
+}
+
+// In join order; none with no room.
+function players(): Player[] {
+  return [...(room?.players.values() ?? [])];
 }
 
 // What every screen may see of a track: no uri, no id.
@@ -141,8 +153,7 @@ function publicTrack(t: TrackInfo): Reveal['track'] {
 }
 
 function playerViews(): PlayerView[] {
-  if (!room) return [];
-  return [...room.players.values()].map((p) => ({
+  return players().map((p) => ({
     id: p.id,
     name: p.name,
     colour: p.colour,
@@ -157,21 +168,16 @@ function remainingMs(r: Round): number | null {
 }
 
 function expectedVoters(r: Round): number {
-  if (!room) return 0;
-  let n = 0;
   // A player who voted and then lost the connection still counts: that vote is in `votes`.
-  for (const p of room.players.values()) if ((p.connected || r.votes.has(p.id)) && p.id !== r.submitterId) n++;
-  return n;
+  return players().filter((p) => (p.connected || r.votes.has(p.id)) && p.id !== r.submitterId).length;
 }
 
 export function createRoom(songsPerPlayer: number, mode: RoomMode = 'manual', options: RoomOptions = {}): void {
   cancelNextSong(); // of the room this one replaces
-  // Only a non-number takes the default; any number, 0 included, is clamped to 1..5.
-  const rounded = Math.round(songsPerPlayer);
-  const n = Number.isNaN(rounded) ? DEFAULT_SONGS_PER_PLAYER : Math.min(5, Math.max(1, rounded));
   room = {
     code: randomRoomCode(),
-    songsPerPlayer: n,
+    // Only a non-number takes the default; any number, 0 included, is clamped to 1..5.
+    songsPerPlayer: Math.min(5, Math.max(1, Math.round(songsPerPlayer))) || DEFAULT_SONGS_PER_PLAYER,
     mode: mode === 'top-tracks' ? 'top-tracks' : 'manual',
     autoNext: options.autoNext ?? false,
     answerSeconds: options.answerSeconds ?? 0,
@@ -197,8 +203,7 @@ export const CLOSED_MESSAGE = 'The host closed this room. Join the new one with 
 export function closeRoom(): Result<void> {
   if (room?.phase !== 'finished') return err('action-rejected', 'Finish this game before you open a new room');
   room = null;
-  notifyState?.();
-  return ok(undefined);
+  return changed();
 }
 
 // The same room and the same players for another game: scores and songs start from nothing, and the lobby is
@@ -211,33 +216,25 @@ export function playAgain(): Result<void> {
   }
   room.rounds = [];
   room.roundIndex = -1;
-  room.lastReveal = null;
   room.recap = null;
   room.phase = 'lobby';
-  notifyState?.();
-  return ok(undefined);
+  return changed();
 }
 
 export function setDeviceReady(id: string): void {
   deviceId = id;
   notifyState?.();
-  if (room?.phase === 'playing') {
-    const r = currentRound();
-    if (r && !r.endReason) {
-      const resumeAt = r.startedAt > 0 ? Date.now() - r.startedAt : 0;
-      armRound(r, resumeAt);
-    }
-  }
+  const r = playingRound();
+  if (r) armRound(r, r.startedAt > 0 ? Date.now() - r.startedAt : 0);
 }
 
 function armRound(r: Round, positionMs: number): void {
-  if (!room || !deviceId) return;
-  const seq = r.seq;
+  if (!deviceId) return;
   const attempt = ++r.attempt;
   void spotify
     .play(deviceId, r.track.uri, positionMs)
     .then(() => {
-      if (!room || r.seq !== seq || r.attempt !== attempt || r.endReason) return;
+      if (!room || r.attempt !== attempt || r.endReason) return;
       if (r.playbackFailed) {
         r.playbackFailed = false;
         notifyState?.();
@@ -247,21 +244,12 @@ function armRound(r: Round, positionMs: number): void {
         // At the floor the length is unknown: no timer, so one wrong report cannot end the round for the others.
         // The host's track-end signal, the last vote or "Reveal the answer" end it.
         const durationMs = spotify.knownDurationMs(r.track.uri) ?? r.track.durationMs;
-        if (durationMs > MIN_DURATION_MS) {
-          r.timer = setTimeout(
-            () => {
-              if (currentRound()?.seq === seq) endRound('track-ended');
-            },
-            durationMs - positionMs + 1500,
-          );
-        }
+        if (durationMs > MIN_DURATION_MS) r.timer = endAfter(r.seq, durationMs - positionMs + 1500, 'track-ended');
         // Counted from the first note, not from the click: a slow start of the song costs nobody answer time.
         if (room.answerSeconds > 0) {
           const limitMs = room.answerSeconds * 1000;
           r.answerBy = Date.now() + limitMs;
-          r.answerTimer = setTimeout(() => {
-            if (currentRound()?.seq === seq) endRound('time-up');
-          }, limitMs);
+          r.answerTimer = endAfter(r.seq, limitMs, 'time-up');
         }
         notifyState?.();
       }
@@ -269,28 +257,30 @@ function armRound(r: Round, positionMs: number): void {
     .catch(() => {
       // Playback failed to start (device lost, network blip). The round stays open and nothing is retried by
       // itself: the host screen says so, and the host chooses Try again or Reveal the answer.
-      if (!room || r.seq !== seq || r.attempt !== attempt || r.endReason) return;
+      if (!room || r.attempt !== attempt || r.endReason) return;
       r.playbackFailed = true;
       notifyState?.();
     });
 }
 
+// A timer of round `seq`: it does nothing when another round is in play by then.
+function endAfter(seq: number, ms: number, reason: RoundEndReason): ReturnType<typeof setTimeout> {
+  return setTimeout(() => {
+    if (currentRound()?.seq === seq) endRound(reason);
+  }, ms);
+}
+
 function clearRoundTimers(r: Round): void {
-  if (r.timer) {
-    clearTimeout(r.timer);
-    r.timer = null;
-  }
-  if (r.answerTimer) {
-    clearTimeout(r.answerTimer);
-    r.answerTimer = null;
-  }
+  clearTimeout(r.timer ?? undefined);
+  clearTimeout(r.answerTimer ?? undefined);
+  r.timer = r.answerTimer = null;
 }
 
 // The host's Try again: the same song from the start, also when Spotify took the command and stayed silent.
 // The votes stay; the timers start again with the first note.
 export function retryPlayback(): void {
-  const r = currentRound();
-  if (room?.phase !== 'playing' || !r) return;
+  const r = playingRound();
+  if (!r) return;
   clearRoundTimers(r);
   r.startedAt = 0;
   r.answerBy = 0;
@@ -299,27 +289,12 @@ export function retryPlayback(): void {
   armRound(r, 0);
 }
 
-function startRound(index: number): void {
-  if (!room) return;
-  const r = room.rounds[index];
-  r.startedAt = 0;
-  r.answerBy = 0;
-  r.playbackFailed = false;
-  r.votes.clear();
-  r.endReason = null;
-  r.seq = ++seqCounter;
-  room.roundIndex = index;
-  room.phase = 'playing';
-  notifyState?.();
-  armRound(r, 0);
-}
-
 export function joinRoom(code: string, name: string, colour: PlayerColour): Result<{ playerId: string; token: string }> {
-  if (!room || room.code !== code.toUpperCase()) return err('bad-room', 'No room has that code. Check the 4 letters on the big screen.');
+  if (room?.code !== code.toUpperCase()) return err('bad-room', 'No room has that code. Check the 4 letters on the big screen.');
   if (room.phase !== 'lobby') return err('game-in-progress', 'This game has already started. You can join when the host opens the lobby for the next one.');
   const trimmedName = name.trim().slice(0, 24);
   if (!trimmedName) return err('bad-room', 'Enter a name to join.');
-  if (!(PLAYER_COLOURS as readonly string[]).includes(colour)) return err('bad-room', 'Choose one of the colours to join.');
+  if (!PLAYER_COLOURS.includes(colour)) return err('bad-room', 'Choose one of the colours to join.');
   if (room.players.size >= MAX_PLAYERS) return err('room-full', `This room is full: ${MAX_PLAYERS} players is the most. Ask the host to free a seat.`);
   for (const p of room.players.values()) {
     if (p.name.toLowerCase() === trimmedName.toLowerCase()) return err('name-taken', 'That name is taken. Choose another one.');
@@ -336,8 +311,8 @@ export const REMOVED_MESSAGE = 'The host removed you from this game. Join again 
 
 // The colours that are gone, for a phone that knows the code but has not joined yet. Null for any other code.
 export function takenColours(code: string): PlayerColour[] | null {
-  if (!room || room.code !== code.toUpperCase()) return null;
-  return [...room.players.values()].map((p) => p.colour);
+  if (room?.code !== code.toUpperCase()) return null;
+  return players().map((p) => p.colour);
 }
 
 // Lobby only; server/ws.ts lets only the host call it. Null takes the job back to the host screen alone.
@@ -346,8 +321,7 @@ export function setLeader(playerId: string | null): Result<void> {
     return err('action-rejected', 'That player is not in the lobby');
   }
   room.leaderId = playerId;
-  notifyState?.();
-  return ok(undefined);
+  return changed();
 }
 
 export function isLeader(playerId: string): boolean {
@@ -357,31 +331,32 @@ export function isLeader(playerId: string): boolean {
 // Lobby only; server/ws.ts lets only the host call it. The player's songs and token go with the seat.
 export function removePlayer(playerId: string): Result<void> {
   const p = room?.players.get(playerId);
-  if (!room || !p || room.phase !== 'lobby') return err('action-rejected', 'That player is not in the lobby');
+  if (room?.phase !== 'lobby' || !p) return err('action-rejected', 'That player is not in the lobby');
   room.players.delete(playerId);
   if (room.leaderId === playerId) room.leaderId = null;
   room.removedTokens.add(p.token);
-  notifyState?.();
-  return ok(undefined);
+  return changed();
 }
 
 export function rejoinPlayer(code: string, token: string): Result<{ playerId: string }> {
-  if (!room || room.code !== code.toUpperCase()) return err('bad-room', 'That room is gone. Join with the code on the big screen.');
-  const player = [...room.players.values()].find((p) => p.token === token);
+  if (room?.code !== code.toUpperCase()) return err('bad-room', 'That room is gone. Join with the code on the big screen.');
+  const player = players().find((p) => p.token === token);
   if (!player) return err('bad-room', room.removedTokens.has(token) ? REMOVED_MESSAGE : 'You are not in this room any more. Join again to play.');
-  player.connected = true;
-  notifyState?.();
-  recheckAllVoted();
+  setPlayerConnected(player.id, true);
   return ok({ playerId: player.id });
 }
 
 export function setPlayerConnected(playerId: string, connected: boolean): void {
-  if (!room) return;
-  const p = room.players.get(playerId);
+  const p = room?.players.get(playerId);
   if (!p) return;
   p.connected = connected;
   notifyState?.();
-  recheckAllVoted();
+  endIfAllVoted();
+}
+
+// By uri, which is what plays: the id is only what a phone says it is.
+function isTaken(uri: string): boolean {
+  return players().some((p) => p.submissions.some((t) => t.uri === uri));
 }
 
 export function submitTrack(playerId: string, track: TrackInfo): Result<void> {
@@ -391,15 +366,9 @@ export function submitTrack(playerId: string, track: TrackInfo): Result<void> {
   if (!room || !p) return err('bad-room', 'Unknown player');
   if (room.phase !== 'lobby') return err('action-rejected', 'Submissions are closed');
   if (p.submissions.length >= room.songsPerPlayer) return err('submit-rejected', "You've submitted enough songs");
-  // By uri, which is what plays: the id is only what a phone says it is.
-  for (const other of room.players.values()) {
-    if (other.submissions.some((t) => t.uri === track.uri)) {
-      return err('submit-rejected', 'Someone already submitted that song');
-    }
-  }
+  if (isTaken(track.uri)) return err('submit-rejected', 'Someone already submitted that song');
   p.submissions.push(track);
-  notifyState?.();
-  return ok(undefined);
+  return changed();
 }
 
 export function unsubmitTrack(playerId: string, trackId: string): Result<void> {
@@ -410,8 +379,7 @@ export function unsubmitTrack(playerId: string, trackId: string): Result<void> {
   // top-tracks submit — there's nothing to remove it FOR in this mode.
   if (room.mode === 'top-tracks') return err('submit-rejected', 'Songs are auto-imported in this mode');
   p.submissions = p.submissions.filter((t) => t.id !== trackId);
-  notifyState?.();
-  return ok(undefined);
+  return changed();
 }
 
 // top-tracks mode: the player's phone sends its whole ordered candidate list (already
@@ -430,91 +398,68 @@ export async function autoSubmit(playerId: string, candidates: TrackInfo[]): Pro
   if (p.submissions.length >= requestingRoom.songsPerPlayer) return ok(undefined);
 
   const capped = candidates.slice(0, MAX_CANDIDATES);
-  let playable: Set<string>;
-  try {
-    playable = await spotify.playableIds(
-      capped.map((c) => c.id),
-      spotify.getHostCountry(),
-    );
-  } catch {
-    // Not authenticated, or Spotify unreachable — don't block a party game over this;
-    // treat every candidate as playable (a genuine 403 at playback still falls back to
-    // the host's "Reveal the answer").
-    playable = new Set(capped.map((c) => c.id));
-  }
+  const ids = capped.map((c) => c.id);
+  // Not authenticated, or Spotify unreachable — don't block a party game over this;
+  // treat every candidate as playable (a genuine 403 at playback still falls back to
+  // the host's "Reveal the answer").
+  const playable = await spotify.playableIds(ids, spotify.getHostCountry()).catch(() => new Set(ids));
 
   // The host replaced the room while Spotify answered: this player is not in the new one.
   if (room !== requestingRoom) return err('bad-room', 'Submissions are closed');
   if (room.phase !== 'lobby') return err('action-rejected', 'Submissions are closed');
-  const stillP = room.players.get(playerId);
-  if (!stillP) return err('bad-room', 'Unknown player');
+  // The host removed this player while Spotify answered.
+  if (!room.players.has(playerId)) return err('bad-room', 'Unknown player');
 
-  const takenUris = new Set<string>();
-  for (const other of room.players.values()) for (const t of other.submissions) takenUris.add(t.uri);
-
-  const remaining = room.songsPerPlayer - stillP.submissions.length;
-  let added = 0;
   for (const track of capped) {
-    if (added >= remaining) break;
-    if (!playable.has(track.id) || takenUris.has(track.uri)) continue;
-    stillP.submissions.push(track);
-    takenUris.add(track.uri);
-    added++;
+    if (p.submissions.length < room.songsPerPlayer && playable.has(track.id) && !isTaken(track.uri)) p.submissions.push(track);
   }
   notifyState?.();
-  if (added < remaining) {
-    return err(
-      'submit-rejected',
-      `Only found ${stillP.submissions.length}/${room.songsPerPlayer} playable songs — pick the rest yourself`,
-    );
+  if (p.submissions.length < room.songsPerPlayer) {
+    return err('submit-rejected', `Only found ${p.submissions.length}/${room.songsPerPlayer} playable songs — pick the rest yourself`);
   }
   return ok(undefined);
 }
 
 export function startGame(): Result<void> {
-  if (!room || room.phase !== 'lobby') return err('action-rejected', 'No room in the lobby phase');
-  const players = [...room.players.values()];
-  if (players.length < 2) return err('action-rejected', 'Need at least 2 players to start');
-  if (players.some((p) => p.submissions.length !== room!.songsPerPlayer)) {
+  if (room?.phase !== 'lobby') return err('action-rejected', 'No room in the lobby phase');
+  const seated = players();
+  if (seated.length < 2) return err('action-rejected', 'Need at least 2 players to start');
+  if (seated.some((p) => p.submissions.length !== room!.songsPerPlayer)) {
     return err('action-rejected', 'Not everyone has submitted enough songs yet');
   }
-  const rounds: Round[] = [];
-  for (const p of players) {
-    for (const track of p.submissions) {
-      rounds.push({ track, submitterId: p.id, seq: 0, attempt: 0, startedAt: 0, votes: new Map(), timer: null, answerBy: 0, answerTimer: null, endReason: null });
-    }
-  }
+  const rounds = seated.flatMap((p) =>
+    p.submissions.map((track): Round => ({
+      track, submitterId: p.id, seq: 0, attempt: 0, startedAt: 0, votes: new Map(),
+      timer: null, answerBy: 0, answerTimer: null, endReason: null,
+    })),
+  );
   shuffle(rounds);
   room.rounds = rounds;
-  room.roundIndex = -1;
   nextRound();
   return ok(undefined);
 }
 
 export function castVote(playerId: string, guessId: string): Result<void> {
   if (!room || !room.players.has(playerId)) return err('bad-room', 'Unknown player');
-  const r = currentRound();
+  const r = playingRound();
   // A tap just as the round ends lands here, so the text says what the player saw happen.
-  if (room.phase !== 'playing' || !r) return err('action-rejected', 'Too late: voting on that song has closed');
+  if (!r) return err('action-rejected', 'Too late: voting on that song has closed');
   if (!room.players.has(guessId)) return err('action-rejected', 'Invalid vote');
   if (playerId === r.submitterId) return err('action-rejected', "You can't vote on your own song");
   if (guessId === playerId) return err('action-rejected', "You can't guess yourself");
   if (r.votes.has(playerId)) return err('action-rejected', 'Already voted');
   r.votes.set(playerId, guessId);
   notifyState?.();
-  maybeEndOnAllVoted(r);
+  endIfAllVoted();
   return ok(undefined);
 }
 
-function maybeEndOnAllVoted(r: Round): void {
+// After a vote, and after a connect or disconnect: that changes how many votes the round waits for.
+function endIfAllVoted(): void {
+  const r = playingRound();
+  if (!r) return;
   const expected = expectedVoters(r);
   if (expected > 0 && r.votes.size >= expected) endRound('all-voted');
-}
-
-// A connect or disconnect changes how many votes the round waits for.
-function recheckAllVoted(): void {
-  const r = currentRound();
-  if (room?.phase === 'playing' && r) maybeEndOnAllVoted(r);
 }
 
 export function skipRound(): void {
@@ -539,26 +484,21 @@ function endRound(reason: RoundEndReason): void {
   room.phase = 'reveal';
   room.revealAt = Date.now() + REVEAL_SUSPENSE_MS;
   clearRoundTimers(r);
-  const correctPlayerIds: string[] = [];
-  const guesses: Reveal['guesses'] = [];
-  const scores: Reveal['scores'] = [];
-  for (const p of room.players.values()) {
-    const guess = r.votes.get(p.id);
-    if (guess) guesses.push({ voterId: p.id, guessId: guess });
-    let gained: 0 | 1 = 0;
-    if (guess === r.submitterId) {
-      p.score += 1;
-      gained = 1;
-      correctPlayerIds.push(p.id);
-    }
-    scores.push({ playerId: p.id, score: p.score, gained });
-  }
+  const scores: Reveal['scores'] = players().map((p) => {
+    const gained = r.votes.get(p.id) === r.submitterId ? 1 : 0;
+    p.score += gained;
+    return { playerId: p.id, score: p.score, gained };
+  });
+  const guesses = players().flatMap((p) => {
+    const guessId = r.votes.get(p.id);
+    return guessId ? [{ voterId: p.id, guessId }] : [];
+  });
   const reveal: Reveal = {
     index: room.roundIndex,
     total: room.rounds.length,
     track: publicTrack(r.track),
     submitterId: r.submitterId,
-    correctPlayerIds,
+    correctPlayerIds: scores.filter((s) => s.gained).map((s) => s.playerId),
     guesses,
     endReason: reason,
     scores,
@@ -566,7 +506,11 @@ function endRound(reason: RoundEndReason): void {
     revealInMs: REVEAL_SUSPENSE_MS,
   };
   room.lastReveal = reveal;
-  if (room.autoNext && !reveal.isLastRound) planNextSong(r.seq); // the final scores always wait for the host
+  if (room.autoNext && !reveal.isLastRound) { // the final scores always wait for the host
+    const wait = REVEAL_SUSPENSE_MS + AUTO_NEXT_MS;
+    // Whatever leaves this reveal before then cancels the timer (nextRound, createRoom).
+    room.nextSong = { timer: setTimeout(nextRound, wait), at: Date.now() + wait };
+  }
   notifyState?.();
   notifyReveal?.(reveal);
   void spotify.pause(deviceId); // fire-and-forget: Spotify must never gate the reveal
@@ -574,17 +518,8 @@ function endRound(reason: RoundEndReason): void {
 
 // The reveal for a screen that comes back while it is on: the wait is only what is left of it.
 export function pendingReveal(): Reveal | null {
-  if (room?.phase !== 'reveal' || !room.lastReveal) return null;
+  if (!room?.lastReveal) return null;
   return { ...room.lastReveal, revealInMs: Math.max(0, room.revealAt - Date.now()) };
-}
-
-function planNextSong(seq: number): void {
-  if (!room) return;
-  const wait = REVEAL_SUSPENSE_MS + AUTO_NEXT_MS;
-  const timer = setTimeout(() => {
-    if (room?.phase === 'reveal' && currentRound()?.seq === seq) nextRound();
-  }, wait);
-  room.nextSong = { timer, at: Date.now() + wait };
 }
 
 function cancelNextSong(): void {
@@ -603,7 +538,7 @@ export function holdNextSong(): void {
 // Drops the songs that did not play yet. A song that is playing still gets its answer and its points, as the
 // last round; after that, or from a reveal, the final scores follow.
 export function endGame(): Result<void> {
-  if (!room || (room.phase !== 'playing' && room.phase !== 'reveal')) return err('action-rejected', 'There is no game to end');
+  if (room?.phase !== 'playing' && room?.phase !== 'reveal') return err('action-rejected', 'There is no game to end');
   room.rounds.length = room.roundIndex + 1;
   if (room.phase === 'playing') endRound('skipped');
   else nextRound();
@@ -611,10 +546,9 @@ export function endGame(): Result<void> {
 }
 
 export function nextRound(): void {
-  if (!room) return;
   // Only advance out of a reveal — except the initial kickoff from startGame, where
   // roundIndex is still -1 and phase is still 'lobby' at this point.
-  if (room.roundIndex !== -1 && room.phase !== 'reveal') return;
+  if (!room || (room.roundIndex !== -1 && room.phase !== 'reveal')) return;
   cancelNextSong();
   const next = room.roundIndex + 1;
   room.lastReveal = null;
@@ -624,11 +558,16 @@ export function nextRound(): void {
     notifyState?.();
     return;
   }
-  startRound(next);
+  const r = room.rounds[next];
+  r.seq = ++seqCounter;
+  room.roundIndex = next;
+  room.phase = 'playing';
+  notifyState?.();
+  armRound(r, 0);
 }
 
 export function hostState(): HostState {
-  const r = currentRound();
+  const r = playingRound();
   return {
     code: room?.code ?? '',
     phase: room?.phase ?? 'lobby',
@@ -644,27 +583,25 @@ export function hostState(): HostState {
     leaderId: room?.leaderId ?? null,
     autoNext: room?.autoNext ?? false,
     nextSongInMs: room?.nextSong ? Math.max(0, room.nextSong.at - Date.now()) : null,
-    round:
-      r && room!.phase === 'playing'
-        ? {
-            index: room!.roundIndex,
-            total: room!.rounds.length,
-            track: r.track,
-            votedCount: r.votes.size,
-            expectedVoters: expectedVoters(r),
-            remainingMs: remainingMs(r),
-            playbackFailed: !!r.playbackFailed,
-          }
-        : null,
-    recap: room?.phase === 'finished' ? room.recap : null,
+    round: r
+      ? {
+          index: room!.roundIndex,
+          total: room!.rounds.length,
+          track: r.track,
+          votedCount: r.votes.size,
+          expectedVoters: expectedVoters(r),
+          remainingMs: remainingMs(r),
+          playbackFailed: !!r.playbackFailed,
+        }
+      : null,
+    recap: room?.recap ?? null,
   };
 }
 
 export function playerState(playerId: string): PlayerState | null {
-  if (!room) return null;
-  const you = room.players.get(playerId);
-  if (!you) return null;
-  const r = currentRound();
+  const you = room?.players.get(playerId);
+  if (!room || !you) return null;
+  const r = playingRound();
   return {
     code: room.code,
     phase: room.phase,
@@ -676,18 +613,17 @@ export function playerState(playerId: string): PlayerState | null {
     you: { id: you.id, name: you.name, colour: you.colour, score: you.score },
     players: playerViews(),
     yourSubmissions: you.submissions.map((t) => ({ id: t.id, name: t.name, artists: t.artists })),
-    round:
-      r && room.phase === 'playing'
-        ? {
-            index: room.roundIndex,
-            total: room.rounds.length,
-            track: publicTrack(r.track),
-            isYours: r.submitterId === playerId,
-            yourGuessId: r.votes.get(playerId) ?? null,
-            votedCount: r.votes.size,
-            expectedVoters: expectedVoters(r),
-            remainingMs: remainingMs(r),
-          }
-        : null,
+    round: r
+      ? {
+          index: room.roundIndex,
+          total: room.rounds.length,
+          track: publicTrack(r.track),
+          isYours: r.submitterId === playerId,
+          yourGuessId: r.votes.get(playerId) ?? null,
+          votedCount: r.votes.size,
+          expectedVoters: expectedVoters(r),
+          remainingMs: remainingMs(r),
+        }
+      : null,
   };
 }

@@ -20,7 +20,7 @@ All in-memory (`Map`/array), never normalized, never persisted:
 | | `name`, `colour` | Unique within the room, both server-enforced. |
 | | `connected`, `score`, `submissions` | `submissions: TrackInfo[]`, capped at `songsPerPlayer`. |
 | `Round` | `track`, `submitterId` | `submitterId` is the one field that must never reach a client before its `Reveal` — see [SECURITY.md](SECURITY.md). |
-| | `seq` | Monotonic, never reset — guards a stale timer/play callback from a superseded round, safely even across a `createRoom()` reset. |
+| | `seq` | Monotonic, never reset — guards a stale timer of a superseded round, safely even across a `createRoom()` reset. |
 | | `votes` | `Map<voterId, guessedPlayerId>`. |
 | | `answerBy` | When the time to answer is over; 0 without a limit, or before the song starts |
 | | `endReason` | `null` until the round is over; non-null makes `endRound()` idempotent. |
