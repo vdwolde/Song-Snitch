@@ -94,7 +94,7 @@ function LeaderButton({ ready, primary, onPress, children }: { ready: boolean; p
 }
 
 export function PlayerApp() {
-  const [identity, setIdentity] = useState<StoredIdentity | null>(() => loadIdentity());
+  const [identity, setIdentity] = useState(loadIdentity);
   const [state, setState] = useState<PlayerState | null>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -284,6 +284,8 @@ export function PlayerApp() {
     );
   }, [remembered, spotifyUserId, state]);
 
+  const errorBanner = error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>;
+
   if (!identity) {
     const taken = roomColours?.code === joinCode ? roomColours.taken : [];
     // The player's own pick, or the first free colour: also when somebody else joins with that pick first.
@@ -349,7 +351,7 @@ export function PlayerApp() {
             Join
           </button>
         </form>
-        {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+        {errorBanner}
         {stalled && <ErrorBanner>Can&apos;t reach the game — make sure you&apos;re on the host&apos;s WiFi.</ErrorBanner>}
       </main>
     );
@@ -359,7 +361,7 @@ export function PlayerApp() {
     return (
       <main className="player status-line pulsing" data-glow={stalled ? 'ready' : 'working'}>
         Connecting
-        {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+        {errorBanner}
         {stalled && <ErrorBanner>Lost the connection — check you&apos;re still on the host&apos;s WiFi.</ErrorBanner>}
       </main>
     );
@@ -372,7 +374,7 @@ export function PlayerApp() {
   // top-tracks mode fell short of songsPerPlayer (a new account, or a heavily-excluded
   // pool) — fall back to the same manual search every other mode uses, rather than
   // leaving the room permanently unable to start.
-  const needsManualFallback = state.mode === 'top-tracks' && autoSubmitted && !autoImporting && !songsComplete;
+  const showSearch = !songsComplete && (state.mode === 'manual' || (autoSubmitted && !autoImporting));
 
   const submitter = state.players.find((p) => p.id === reveal?.submitterId);
   const result = reveal?.submitterId === state.you.id ? 'own' : reveal?.correctPlayerIds.includes(state.you.id) ? 'yes' : 'no';
@@ -393,7 +395,7 @@ export function PlayerApp() {
   return (
     <main className="player" data-colour={state.you.colour} data-glow={busy ? 'working' : yourMove ? 'ready' : 'rest'}>
       <Announcer text={phoneAnnouncement(state, { reveal, revealed, songsComplete, resultText, standingsShown })} />
-      {error && <ErrorBanner onDismiss={() => setError(null)}>{error}</ErrorBanner>}
+      {errorBanner}
 
       {state.phase === 'lobby' && (
         <section className="player-lobby card-enter">
@@ -459,7 +461,7 @@ export function PlayerApp() {
             </div>
           )}
 
-          {(state.mode === 'manual' ? !songsComplete : needsManualFallback) && (
+          {showSearch && (
             <div className="search">
               <div className={searching ? 'search-field vdw-working' : 'search-field'}>
                 <input

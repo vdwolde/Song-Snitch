@@ -36,20 +36,14 @@ function saveSession(pending: PendingAuth): void {
   }
 }
 
-function loadSession(): PendingAuth | null {
+// Reads the pending login and forgets it: one return from Spotify per login.
+function takeSession(): PendingAuth | null {
   try {
     const raw = sessionStorage.getItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
     return raw ? (JSON.parse(raw) as PendingAuth) : null;
   } catch {
     return null;
-  }
-}
-
-function clearSession(): void {
-  try {
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // ignore
   }
 }
 
@@ -118,8 +112,7 @@ export async function completeImport(): Promise<{ candidates: TrackInfo[]; spoti
   history.replaceState(null, '', location.pathname); // strip the code immediately — it's single-use
   const code = hash.get('code');
   const rawState = hash.get('state');
-  const pending = loadSession();
-  clearSession();
+  const pending = takeSession();
   if (!code || !rawState || !pending) throw new Error('Spotify login expired — try connecting again.');
 
   let state: { n: string };
@@ -144,15 +137,15 @@ export async function completeImport(): Promise<{ candidates: TrackInfo[]; spoti
   if (!tokenRes.ok) throw new Error('Spotify login failed — try again.');
   const { access_token: accessToken } = (await tokenRes.json()) as { access_token: string };
 
-  const meRes = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${accessToken}` } });
+  const headers = { Authorization: `Bearer ${accessToken}` };
+
+  const meRes = await fetch('https://api.spotify.com/v1/me', { headers });
   if (!meRes.ok) throw new Error('Could not read your Spotify profile.');
   const me = (await meRes.json()) as { id: string };
 
   const ranked: RankedTracks[] = [];
   for (const range of RANGES) {
-    const res = await fetch(`https://api.spotify.com/v1/me/top/tracks?limit=50&time_range=${range}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const res = await fetch(`https://api.spotify.com/v1/me/top/tracks?limit=50&time_range=${range}`, { headers });
     if (!res.ok) continue; // e.g. no listening history yet in this range (new account)
     const data = (await res.json()) as { items: SpotifyTrackLike[] };
     ranked.push({ range, tracks: data.items.map(toTrackInfo) });

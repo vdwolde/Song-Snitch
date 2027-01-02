@@ -74,10 +74,6 @@
   --player-colour: var(--c-lime);
 }
 
-* {
-  box-sizing: border-box;
-}
-
 /* The recipe sets html to the 14 px body size; this app is read across a room and held in a
    hand, so it runs on the 16 px body-large size (never below 14 px). */
 html {
@@ -94,8 +90,6 @@ body {
   display: flow-root; /* keeps the footer's margin inside: on a long page the glow stopped 24 px above the bottom */
   margin: 0;
   min-height: 100svh; /* 100vh is the height without the phone's toolbar: a short page would scroll */
-  color: var(--text);
-  font-family: var(--font-body);
 }
 
 /* The light of the window shows what the app is doing. Each screen names its state on <main data-glow>
@@ -145,11 +139,6 @@ input {
 h1,
 h2 {
   margin: 0 0 0.5rem;
-  text-wrap: balance;
-}
-
-p {
-  text-wrap: pretty;
 }
 
 .num {
@@ -196,9 +185,7 @@ p {
 }
 .brand-title {
   margin: 0;
-  font: var(--type-heading-1);
   font-size: 1.75rem;
-  letter-spacing: var(--tracking-heading-1);
 }
 
 .status-line {
@@ -242,7 +229,6 @@ p {
 }
 .error a {
   font-weight: 600;
-  color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -411,8 +397,6 @@ label {
 }
 
 .roster {
-  list-style: none;
-  padding: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
@@ -446,10 +430,6 @@ label {
   animation-delay: 280ms;
 }
 
-.leaderboard {
-  list-style: none;
-  padding: 0;
-}
 .leaderboard li {
   display: flex;
   align-items: center;
@@ -551,9 +531,6 @@ label {
   content: '…';
   animation: pulse-dot 0.5s ease-in-out infinite;
 }
-.end-reason {
-  margin: 0;
-}
 
 /* ---------- Host screen: a shared display read from across the room ---------- */
 
@@ -620,7 +597,6 @@ label {
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--space-16);
-  margin: 0;
   padding: var(--space-16) var(--space-24);
   color: var(--text-muted);
   background: var(--surface);
@@ -650,8 +626,6 @@ label {
   flex: 1 1 14rem;
   display: grid;
   gap: var(--space-12);
-  margin: 0;
-  padding: 0;
   counter-reset: step;
 }
 .invite-steps li {
@@ -671,8 +645,6 @@ label {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-8);
-  margin: 0;
-  padding: 0;
 }
 .seat {
   display: flex;
@@ -743,9 +715,6 @@ label {
     color: var(--text);
   }
 }
-.host .theme-line {
-  margin: 0;
-}
 .host .theme-line strong {
   font-size: 1.5rem; /* the type roles are in px and do not grow with the TV */
 }
@@ -763,7 +732,6 @@ label {
   color: var(--text);
 }
 .lobby-side > p {
-  margin: 0;
   text-align: center;
   color: var(--text); /* as in .host-actions */
 }
@@ -793,7 +761,6 @@ label {
 }
 .help-card :is(ol, ul) {
   list-style: revert; /* Tailwind's preflight removes the numbers */
-  margin: 0;
   padding-left: 1.25rem;
 }
 .help-card li + li {
@@ -812,7 +779,6 @@ label {
 }
 .host .round-counter {
   white-space: nowrap;
-  margin: 0;
   padding: var(--space-8) var(--space-16);
   color: var(--text-muted);
   font-weight: 600;
@@ -846,7 +812,6 @@ label {
   min-height: 3rem; /* the primary button is taller: nothing moves when it comes in */
 }
 .host-actions p {
-  margin: 0;
   color: var(--text); /* this row can stand in the glow, where the muted text gets too faint */
 }
 /* --- The song's screen, from the first note to the answer. The cover, the title and the counter keep their
@@ -875,7 +840,6 @@ label {
   line-height: 1.2; /* holds a g or a p; padding would show the top of a third line */
 }
 .stage-artists {
-  margin: 0;
   color: var(--text-muted);
 }
 .stage-headline {
@@ -899,11 +863,9 @@ label {
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
 }
 .answer-label {
-  margin: 0;
   font-weight: 600;
 }
 .answer-name {
-  margin: 0;
   font: var(--type-display-s);
   font-size: clamp(2.5rem, 6vw, 4.5rem); /* the largest text of the evening */
   line-height: 1.1;
@@ -920,7 +882,6 @@ label {
   border-radius: 0.25em;
 }
 .host .time-left {
-  margin: 0;
   font-size: 1.5rem;
 }
 /* Who picked whom: one block per picked player, with the tiles of the voters after the name. */
@@ -929,8 +890,6 @@ label {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin: 0;
-  padding: 0;
 }
 .guess-groups li {
   display: flex; /* one row per block: with 8 players Play next song stays on a 1280 x 720 screen */
@@ -943,9 +902,6 @@ label {
   border: 1px solid var(--player-colour, var(--edge));
   border-radius: var(--radius-overlay);
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
-}
-.guess-groups p {
-  margin: 0;
 }
 .guess-groups .icon {
   margin-left: var(--space-4);
@@ -992,7 +948,6 @@ label {
   display: flex;
   align-items: center;
   gap: var(--space-12);
-  margin: 0;
   color: var(--text-muted);
 }
 .vote-dots {
@@ -1015,8 +970,6 @@ label {
   justify-content: center;
   gap: var(--space-12);
   width: 100%;
-  margin: 0;
-  padding: 0;
 }
 .score-tiles li {
   position: relative;
@@ -1061,7 +1014,6 @@ label {
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
 }
 .host-question {
-  margin: 0;
   font: var(--type-display-s);
   font-size: clamp(2.25rem, 5vw, 4rem);
   letter-spacing: var(--tracking-display-s);
@@ -1081,8 +1033,7 @@ label {
 }
 
 /* --- Create room --- */
-.host-create .brand,
-.host-create > p {
+.host-create .brand {
   margin: 0;
 }
 .host-create form {
@@ -1093,13 +1044,10 @@ label {
 }
 .host-create fieldset {
   min-width: 0;
-  margin: 0;
-  padding: 0;
   border: 0;
 }
 .host-create legend {
   margin-bottom: var(--space-8);
-  padding: 0;
   font-weight: 600;
 }
 .host-create label {
@@ -1114,7 +1062,6 @@ label {
   width: 1.125rem;
   height: 1.125rem;
   min-height: 0;
-  margin: 0;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -1201,7 +1148,6 @@ label {
 .host-create .theme-input {
   flex: 1 1 16rem;
   width: auto;
-  height: auto;
   min-height: 2.5rem;
   padding: 0.5rem 0.75rem;
 }
@@ -1228,8 +1174,6 @@ label {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-12);
-  margin: 0;
-  padding: 0;
 }
 .winner-tiles .swatch {
   width: 6rem;
@@ -1254,20 +1198,16 @@ label {
   line-height: 1.2;
 }
 .winner-line {
-  margin: 0;
   color: var(--text-muted);
 }
 .host .leaderboard {
   grid-area: list;
-  margin: 0;
 }
 .host .leaderboard li {
   padding-block: var(--space-8);
 }
 .awards {
   grid-area: awards;
-  margin: 0;
-  padding: 0;
 }
 .awards li {
   display: flex;
@@ -1288,12 +1228,10 @@ label {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-12);
-  margin: 0;
   font-weight: 600;
 }
 .award-why {
   flex-basis: 100%;
-  margin: 0;
   font-size: 1rem;
   color: var(--text); /* on the glow at the bottom edge the muted text gets too faint */
 }
@@ -1309,8 +1247,6 @@ label {
   cursor: pointer;
 }
 .setlist ol {
-  margin: 0;
-  padding: 0;
   background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--radius-card);
@@ -1419,7 +1355,6 @@ label {
   background: var(--surface);
   border: 2px solid var(--player-colour, var(--edge));
   border-radius: var(--radius-card);
-  padding: var(--space-24) var(--space-32);
   animation: pop-in var(--duration-slow) var(--ease-enter) backwards;
 }
 .reveal-who {
@@ -1444,11 +1379,7 @@ label {
 .player .colour-field {
   min-width: 0;
   margin: 0 0 var(--space-8);
-  padding: 0;
   border: 0;
-}
-.player .colour-field legend {
-  padding: 0;
 }
 .player .colour-grid {
   display: grid;
@@ -1457,7 +1388,6 @@ label {
   margin: var(--space-8) 0;
 }
 .player .colour-name {
-  margin: 0;
   font-weight: 600;
 }
 .swatch-button {
@@ -1517,9 +1447,6 @@ button.swatch-button:active:not(:disabled) {
 .player-lobby h2 {
   margin: var(--space-12) 0 0;
   font: var(--type-heading-3);
-}
-.player-lobby p {
-  margin: 0;
 }
 .theme-line {
   padding: var(--space-12) var(--space-16);
@@ -1605,11 +1532,7 @@ button.swatch-button:active:not(:disabled) {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   overflow: hidden;
-  margin: 0;
   color: var(--text-muted);
-}
-.vote-line p {
-  margin: 0;
 }
 .vote-line .status-line {
   margin-left: auto; /* the count stays on the right when "Answer locked" comes in on the left */
@@ -1626,8 +1549,6 @@ button.swatch-button:active:not(:disabled) {
 .player .results {
   display: grid;
   gap: var(--space-8);
-  list-style: none;
-  padding: 0;
 }
 .player .submissions li,
 .player .results li {
@@ -1672,9 +1593,6 @@ button.swatch-button:active:not(:disabled) {
 }
 .player .search-status:empty {
   position: absolute; /* takes no gap, and stays there for its next message */
-}
-.player .search .error {
-  margin: 0;
 }
 .try-again {
   min-height: 2rem;
@@ -1836,7 +1754,6 @@ button.guess.selected:is(:hover, :active) {
   border-color: var(--signal-ui);
 }
 .you-scored {
-  margin: 0;
   font: var(--type-heading-2);
   letter-spacing: var(--tracking-heading-2);
 }
@@ -1866,7 +1783,6 @@ button.guess.selected:is(:hover, :active) {
 }
 /* The credit link of the guide: the text colour, underlined under the pointer. */
 .app-footer a {
-  color: var(--text);
   text-decoration: none;
 }
 .app-footer a:is(:hover, :active) {

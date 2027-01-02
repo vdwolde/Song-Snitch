@@ -186,7 +186,7 @@ function ScoreTiles({ players, reveal, revealed }: { players: PlayerView[]; reve
     })
     .sort((a, b) => b.score - a.score);
   return (
-    <ul className="score-tiles" data-suspense={(reveal !== null && !revealed) || undefined}>
+    <ul className="score-tiles" data-suspense={(reveal && !revealed) || undefined}>
       {tiles.map((p, i) => (
         <li key={p.id} data-colour={p.colour} style={step(i)}>
           <Swatch name={p.name} />
@@ -222,7 +222,7 @@ function Finale({ players, recap }: { players: PlayerView[]; recap: Recap | null
         <p className="winner-line">{winners.length > 1 ? 'share the win' : 'wins the game'}</p>
       </div>
       <Leaderboard players={players} />
-      {recap && recap.awards.length > 0 && (
+      {!!recap?.awards.length && (
         <ul className="awards">
           {recap.awards.map((a, i) => (
             <li key={a.title} className="finale" style={step(final + 3 * (i + 1))}>
@@ -429,24 +429,20 @@ export function HostApp() {
       </main>
     );
 
-  if (!status.authed && !status.configured) {
-    return (
-      <main className="host host-auth" data-glow="ready">
-        <Brand />
-        <SetupCard redirectUri={status.redirectUri} />
-        {errorBanner}
-      </main>
-    );
-  }
-
   if (!status.authed) {
     return (
       <main className="host host-auth" data-glow="ready">
         <Brand />
-        <p>Connect the host&apos;s Spotify Premium account to start a game.</p>
-        <a className="button primary" href="/auth/login">
-          Connect Spotify
-        </a>
+        {status.configured ? (
+          <>
+            <p>Connect the host&apos;s Spotify Premium account to start a game.</p>
+            <a className="button primary" href="/auth/login">
+              Connect Spotify
+            </a>
+          </>
+        ) : (
+          <SetupCard redirectUri={status.redirectUri} />
+        )}
         {errorBanner}
       </main>
     );
@@ -575,7 +571,7 @@ export function HostApp() {
                     onRemove={() => send({ t: 'host:remove', playerId: p.id })}
                   />
                 ))}
-                {Array.from({ length: Math.max(0, MAX_PLAYERS - state.players.length) }, (_, i) => (
+                {Array.from({ length: MAX_PLAYERS - state.players.length }, (_, i) => (
                   <li key={`free-${i}`} className="seat free" aria-hidden="true">
                     Free seat
                   </li>

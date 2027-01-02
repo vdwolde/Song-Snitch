@@ -50,23 +50,19 @@ export function knownDurationMs(uri: string): number | undefined {
   return durations.get(uri);
 }
 
-function base64url(buf: Buffer): string {
-  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 // Stateless on purpose — unlike the host's single `pending` slot below, several phones
 // can be mid-PKCE-flow at once in top-tracks mode (src/spotify-top-tracks.ts), so
 // nothing here is stored server-side; the caller hands the verifier to the phone and
 // this function forgets it immediately.
 export function newPkcePair(): { verifier: string; challenge: string } {
-  const verifier = base64url(randomBytes(32));
-  const challenge = base64url(createHash('sha256').update(verifier).digest());
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
   return { verifier, challenge };
 }
 
 export function loginUrl(redirectUri: string): string {
   const { verifier, challenge } = newPkcePair();
-  const state = base64url(randomBytes(12));
+  const state = randomBytes(12).toString('base64url');
   pending = { verifier, state, redirectUri };
   const params = new URLSearchParams({
     client_id: clientId(),
@@ -116,7 +112,7 @@ export async function handleCallback(
   token = next;
   hostUser = profile.display_name ?? 'Host';
   hostCountry = profile.country ?? null;
-  hostSessionToken = base64url(randomBytes(16));
+  hostSessionToken = randomBytes(16).toString('base64url');
   return { ok: true, sessionToken: hostSessionToken };
 }
 
@@ -218,9 +214,7 @@ export async function playableIds(ids: string[], market: string | null): Promise
   };
   // A relinked track comes back under another uri; linked_from holds the one that was asked for, which is what plays.
   for (const t of data.tracks) rememberDuration(t?.linked_from?.uri ?? t?.uri, t?.duration_ms);
-  return new Set(
-    data.tracks.filter((t): t is { id: string; is_playable?: boolean } => t !== null && t.is_playable !== false).map((t) => t.id),
-  );
+  return new Set(data.tracks.flatMap((t) => (t && t.is_playable !== false ? [t.id] : [])));
 }
 
 export async function play(deviceId: string, uri: string, positionMs = 0): Promise<void> {

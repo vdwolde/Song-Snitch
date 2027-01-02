@@ -40,6 +40,8 @@ export async function initPlayer(handlers: PlayerHandlers): Promise<void> {
   initialised = true;
   await loadSdk();
 
+  const loginEnded = () =>
+    handlers.onError('The Spotify login has ended. Reconnect to play the next song; the game stays as it is.', true);
   const player = new window.Spotify.Player({
     name: 'Song Snitch',
     getOAuthToken: (cb) => {
@@ -47,7 +49,7 @@ export async function initPlayer(handlers: PlayerHandlers): Promise<void> {
         .then((r) => r.json())
         .then((d: { accessToken?: string; error?: string }) => {
           if (d.accessToken) cb(d.accessToken);
-          else handlers.onError('The Spotify login has ended. Reconnect to play the next song; the game stays as it is.', true);
+          else loginEnded();
         })
         .catch(() => handlers.onError('The game server does not answer. Check that its window is still open.'));
     },
@@ -56,9 +58,7 @@ export async function initPlayer(handlers: PlayerHandlers): Promise<void> {
   sdkPlayer = player;
 
   player.addListener('ready', ({ device_id }) => handlers.onReady(device_id));
-  player.addListener('authentication_error', () =>
-    handlers.onError('The Spotify login has ended. Reconnect to play the next song; the game stays as it is.', true),
-  );
+  player.addListener('authentication_error', loginEnded);
   player.addListener('account_error', () => handlers.onError('Spotify Premium is required to host.'));
   player.addListener('initialization_error', () =>
     handlers.onError("This browser can't play Spotify audio — try desktop Chrome or Edge."),
